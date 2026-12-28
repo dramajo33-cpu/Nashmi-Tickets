@@ -65,17 +65,17 @@ function paymentView(row:Row){if(!row.expiresAt||row.expiresAt.getTime()<Date.no
 export async function paymentSession(id:string,owner:string){const b=await ownedBooking(id,owner);ensureEnabled(b.kind);if(b.status!=="PAYMENT_PENDING"||!b.paymentSecret||!b.expiresAt||b.expiresAt.getTime()<Date.now())throw new AppError("OFFER_UNAVAILABLE",409);return {secretKey:unseal<string>(b.paymentSecret),publicKey:config().sandbox?"sandbox":"live"}}
 export function normalizeStatus(raw:any,kind:string){
  const status=String(raw?.status??raw?.bookingStatus??raw?.booking?.status??raw?.booking?.order?.status??"").toUpperCase();
- const confirmed=["CONFIRMED","BOOKED","TICKETED","COMPLETED","SUCCESS"].includes(status);
- return {status:confirmed?"CONFIRMED":status==="CANCELLED"||status==="CANCELLED_WITH_CHARGES"?"CANCELLED":status==="FAILED"?"BOOKING_FAILED":"BOOKING_PENDING",paymentStatus:confirmed?"CONFIRMED":"VERIFYING",ticketStatus:kind==="flights"&&status==="TICKETED"?"TICKETED":"NOT_ISSUED"}
+ const confirmed=["CONFIRMED","TICKETED"].includes(status);
+ return {status:confirmed?"CONFIRMED":status==="CANCELLED"||status==="CANCELLED_WITH_CHARGES"?"CANCELLED":status==="FAILED"?"BOOKING_FAILED":"BOOKING_PENDING",paymentStatus:confirmed?"CONFIRMED":"VERIFYING",ticketStatus:kind==="flights"&&(status==="TICKETED"||(status==="CONFIRMED"&&!!(raw?.ticketData??raw?.booking?.ticketData)))?"TICKETED":"NOT_ISSUED"}
 }
 async function applyProviderResult(b:Row,r:any){
  const status=normalizeStatus(r,b.kind);
  const providerId=r?.bookingId??r?.booking?.bookingId??b.providerId;
  // The authoritative book/get response must contain a real booking reference before confirmation.
- const reference=r?.airlineLocators?.[0]?.airlinePnr??r?.booking?.airlineLocators?.[0]?.airlinePnr??r?.hotelConfirmationCode??r?.bookingRef??providerId??null;
+ const reference=r?.airlineLocators?.[0]?.airlinePnr??r?.booking?.airlineLocators?.[0]?.airlinePnr??r?.hotelConfirmationCode??r?.bookingRef??r?.booking?.bookingRef??providerId??null;
  const confirmed=status.status==="CONFIRMED"&&typeof providerId==="string"&&reference;
  const changes=confirmed?status:{...status,status:status.status==="CONFIRMED"?"BOOKING_PENDING":status.status,paymentStatus:status.status==="CONFIRMED"?"VERIFYING":status.paymentStatus};
- const updated=await patch(b.id,{...changes,providerId:typeof providerId==="string"?providerId:b.providerId,reference:typeof reference==="string"?reference:b.reference,paymentSecret:null,...(confirmed?{encryptedDetails:null}:{})});
+ const updated=await patch(b.id,{...changes,providerId:typeof providerId==="string"?providerId:b.providerId,reference:typeof reference==="string"?reference:b.reference,paymentSecret:null});
  if(confirmed&&b.encryptedDetails){const d=unseal<Details>(b.encryptedDetails);await confirmation(updated.id,d.contact.email,String(reference),d.language)}
  return publicBooking(updated);
 }
@@ -91,15 +91,29 @@ export async function finalize(id:string,owner:string){
   const payment={method:"TRANSACTION_ID",transactionId:b.transactionId};
   if(!b.prebookId||!b.transactionId||!b.encryptedDetails)throw new AppError("NOT_CONFIGURED",503);
   const d=unseal<Details>(b.encryptedDetails);
-  const r=b.kind==="flights"?data(await provider("/flights/bookings",{prebookId:b.prebookId,payment})):data(await provider("/rates/book",{prebookId:b.prebookId,clientReference:b.id,holder:{firstName:d.contact.firstName,lastName:d.contact.lastName,email:d.contact.email},guests:d.guests.map(g=>({...g,email:d.contact.email})),payment},{bookingHost:true}));
+  const r=b.kind==="flights"?data(await provider("/flights/bookings",{prebookId:b.prebookId,clientReference:b.id,customTags:{NASHMI_ID:b.id},payment})):data(await provider("/rates/book",{prebookId:b.prebookId,clientReference:b.id,holder:{firstName:d.contact.firstName,lastName:d.contact.lastName,email:d.contact.email},guests:d.guests.map(g=>({...g,email:d.contact.email})),payment},{bookingHost:true}));
   return await applyProviderResult(b,r)
  }catch{const pending=await patch(id,{status:"BOOKING_PENDING",paymentStatus:"VERIFYING",paymentSecret:null});return publicBooking(pending)}
 }
 export async function refresh(id:string,owner:string,emailHash?:string){
- const b=await ownedBooking(id,owner,emailHash);if(!b.providerId||!["BOOKING_PENDING","CANCEL_PENDING"].includes(b.status))return publicBooking(b);
- const r=data(await provider((b.kind==="flights"?"/flights/bookings/":"/bookings/")+encodeURIComponent(b.providerId)));
+ const b=await ownedBooking(id,owner,emailHash);return reconcile(b)
+}
+// Reconciliation only reads existing provider bookings; it never creates another charge or booking.
+export async function reconcile(b:Row){
+ if(!["BOOKING_PENDING","CANCEL_PENDING"].includes(b.status))return publicBooking(b);
+ let pid=b.providerId;
+ if(!pid&&b.status==="BOOKING_PENDING"){
+  const q=b.kind==="flights"?"/flights/bookings?"+new URLSearchParams({customTags:"NASHMI_ID:"+b.id}):"/bookings?"+new URLSearchParams({clientReference:b.id});
+  const result=await provider(q);
+  const items=Array.isArray(result.data)?result.data:(Array.isArray(result.data?.bookings)?result.data.bookings:[]);
+  const candidates=items.map((x:any)=>x.booking??x).filter((x:any)=>x.clientReference===b.id&&typeof x.bookingId==="string");
+  if(candidates.length!==1)return publicBooking(b);
+  pid=candidates[0].bookingId;
+ }
+ if(!pid)return publicBooking(b);
+ const r=data(await provider((b.kind==="flights"?"/flights/bookings/":"/bookings/")+encodeURIComponent(pid)));
  if(b.status==="CANCEL_PENDING"&&normalizeStatus(r,b.kind).status!=="CANCELLED")return publicBooking(b);
- return applyProviderResult(b,r)
+ return applyProviderResult(b,r);
 }
 export function hotelRefund(price:number,currency:string,p:any[],now=Date.now()):number|null{
  if(!p.length)return null;

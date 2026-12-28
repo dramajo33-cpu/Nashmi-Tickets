@@ -10,7 +10,7 @@ export async function sendEmail(to:string,subject:string,text:string,idempotency
 }
 export async function confirmation(id:string,to:string,reference:string,language:string){
  const key="confirmation/"+id;
- const [event]=await db().insert(emailEvents).values({key,bookingId:id,status:"SENDING"}).onConflictDoNothing().returning();
+ const [event]=await db().insert(emailEvents).values({key,bookingId:id,status:"SENDING"}).onConflictDoUpdate({target:emailEvents.key,set:{status:"SENDING"},where:eq(emailEvents.status,"NEEDS_RETRY")}).returning();
  if(!event)return;
  try{await sendEmail(to,language==="ar"?"تأكيد حجز Nashmi Tickets":"Nashmi Tickets booking confirmed",language==="ar"?"تم تأكيد حجزك. الرقم المرجعي: "+reference:"Your booking is confirmed. Reference: "+reference,key);await db().update(emailEvents).set({status:"SENT"}).where(eq(emailEvents.key,key))}
  catch{await db().update(emailEvents).set({status:"NEEDS_RETRY"}).where(eq(emailEvents.key,key))}

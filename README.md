@@ -22,7 +22,7 @@ Requirements: Node.js 24, npm, PostgreSQL (Neon compatible).
 - The calendar records real lowest observed prices for searched dates within the current criteria. Unsearched dates show no price; enterprise matrix/hotel price-index not enabled.
 - Flight booking reference is distinct from ticket issuance; confirmation requires a provider-confirmed result. The SDK keeps card data out of the application server. A browser redirect is not proof of payment: the server only completes Book with the stored transaction ID. An atomic database state claim prevents concurrent Book submissions. Unknown outcomes remain pending; do not retry an uncertain payment.
 - Cancellation requires an explicit quote and confirmation. Hotel policy is evaluated from current provider details; unknown policies do not permit self-service cancellation. Refunds are pending until an authoritative settlement is available.
-- Guest session bookings work without account signup. Email OTP and confirmations require `RESEND_API_KEY` and a verified `EMAIL_FROM` for Nashmi Tickets. Administrative access is disabled until MFA is configured.
+- Guest session bookings work without account signup. Email OTP and confirmations require `RESEND_API_KEY` and a verified `EMAIL_FROM` for Nashmi Tickets. Administrative access is disabled until separate access credentials and TOTP MFA are configured. The protected dashboard supports read-only booking status, payment totals, settings and a reconciliation action. See [account setup](docs/account-setup.md).
 - No production credentials, domain changes, paid add-ons, actual customer data or real purchases.
 
 ## Cloudflare deployment (isolated review)
@@ -37,4 +37,4 @@ Official references: https://docs.nuitee.com/docs/search-flights-rates · https:
 
 ## Current limitations
 
-This is a functional development baseline rather than a certified production system. Adventures are blocked by provider permissions. Hotel discovery is limited to returned catalog/rate pages. The full calendar, automated reconciliation/webhooks, admin MFA/dashboard, legal approval, verified email and fully verified end-to-end payment are not complete. The test report identifies actual results separately from unit tests. Do not present pending or untested work as complete.
+This is a functional development baseline rather than a certified production system. Adventures are blocked by provider permissions. Hotel discovery is limited to returned catalog/rate pages. The full calendar, automated reconciliation/webhooks, admin credential enrollment, legal approval, verified email and fully verified end-to-end payment are not complete. The test report identifies actual results separately from unit tests. Do not present pending or untested work as complete.

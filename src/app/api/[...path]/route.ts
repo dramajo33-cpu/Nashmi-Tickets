@@ -5,12 +5,13 @@ import {AppError,errorResponse} from "@/server/errors";
 import {authorizePreview,previewAuthorized,session,customerIdentity,checkOrigin,hash} from "@/server/security/session";
 import {limit} from "@/server/security/rate-limit";
 import {exchangeRates} from "@/server/pricing/fx";
-import {prebook,paymentSession,finalize,listBookings,ownedBooking,publicBooking,verifyOffer,cancelQuote,cancel,refresh} from "@/server/booking/service";
+import {prebook,paymentSession,finalize,listBookings,ownedBooking,publicBooking,verifyOffer,cancelQuote,cancel,refresh,reconcile} from "@/server/booking/service";
 import {requestCode,verifyCode} from "@/server/security/customer";
 import {config} from "@/config/env";
+import {adminLogin,adminDashboard,adminAuthorized} from "@/server/security/admin";
 import {db} from "@/database/db";
 import {bookings} from "@/database/schema";
-import {desc} from "drizzle-orm";
+import {eq} from "drizzle-orm";
 export const dynamic="force-dynamic";
 const ok=(payload:unknown)=>Response.json(payload,{headers:{"Cache-Control":"no-store"}});
 const id=z.uuid();
@@ -39,7 +40,9 @@ async function dispatch(req:Request,context:{params:Promise<{path:string[]}>}){
   if(path==="cancel"&&m==="POST"){const {bookingId,token}=parse(z.object({bookingId:id,token:z.uuid()}),await input(req));return ok(await cancel(bookingId,token,owner,customer?.emailHash))}
   if(path==="otp"&&m==="POST"){await limit("otp:"+owner,3,300);const b=parse(z.object({email:z.email().transform(s=>s.toLowerCase()),language:z.enum(["ar","en"])}),await input(req));await requestCode(b.email,b.language);return ok({ok:true})}
   if(path==="otp-verify"&&m==="POST"){await limit("otp-verify:"+owner,10,300);const b=parse(z.object({email:z.email().transform(s=>s.toLowerCase()),code:z.string().regex(/^\d{6}$/)}),await input(req));await verifyCode(b.email,b.code);return ok({ok:true})}
-  // Admin access is intentionally unavailable until a separate MFA mechanism is installed.
+  if(path==="admin/login"&&m==="POST"){const b=parse(z.object({access:z.string().min(20).max(200),otp:z.string().regex(/^\d{6}$/)}),await input(req));await limit("admin-ip:"+(req.headers.get("cf-connecting-ip")??"local"),8,300);await adminLogin(b.access,b.otp,owner);return ok({ok:true})}
+  if(path==="admin/dashboard"&&m==="GET")return ok(await adminDashboard(owner));
+  if(path==="admin/reconcile"&&m==="POST"){if(!await adminAuthorized(owner))throw new AppError("ACCESS_DENIED",403);const {bookingId}=parse(z.object({bookingId:id}),await input(req));await limit("admin-reconcile:"+owner,8,60);const [row]=await db().select().from(bookings).where(eq(bookings.id,bookingId));if(!row)throw new AppError("NOT_FOUND",404);return ok(await reconcile(row))}
   throw new AppError("NOT_FOUND",404)
  }catch(error){return errorResponse(error)}
 }

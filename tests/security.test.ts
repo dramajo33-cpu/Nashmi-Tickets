@@ -8,3 +8,5 @@ describe("security",()=>{
  it("cannot use a different customer's offer",()=>{const token=seal({providerOfferId:"offer",owner:"a",expires:Date.now()+10000});expect(()=>readOffer(token,"b")).toThrow("OFFER_UNAVAILABLE");expect(readOffer(token,"a").owner).toBe("a")});
  it("blocks third-party write requests",()=>{expect(()=>checkOrigin(new Request("http://localhost:3000/api/x",{headers:{origin:"https://evil.example"}}))).toThrow("ACCESS_DENIED");expect(()=>checkOrigin(new Request("http://localhost:3000/api/x",{headers:{origin:"http://localhost:3000"}}))).not.toThrow()});
 });
+import {totp} from "../src/server/security/admin";
+it("validates the standard TOTP counter vector",()=>expect(totp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",1)).toBe("287082"));

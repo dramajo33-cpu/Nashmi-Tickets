@@ -5,7 +5,7 @@ const envSchema = z.object({
  APP_URL:z.string().url().default("http://localhost:3000"), MARKUP_PERCENT:z.coerce.number().min(0).max(50).default(7),
  LIVE_BOOKING_ENABLED:z.enum(["true","false"]).default("false"), FLIGHTS_ENABLED:z.enum(["true","false"]).default("true"),
  HOTELS_ENABLED:z.enum(["true","false"]).default("true"), ADVENTURES_ENABLED:z.enum(["true","false"]).default("false"),
- RESEND_API_KEY:z.string().optional(), EMAIL_FROM:z.string().optional(), ADMIN_EMAIL:z.string().email().optional()
+ RESEND_API_KEY:z.string().optional(), EMAIL_FROM:z.string().optional(), ADMIN_EMAIL:z.string().email().optional(), ADMIN_ACCESS_HASH:z.string().regex(/^[A-Fa-f0-9]{64}$/).optional(), ADMIN_TOTP_SECRET:z.string().regex(/^[A-Z2-7]{20,128}$/).optional()
 });
 export function config(){
  const settings=envSchema.parse(Object.fromEntries(Object.entries(process.env).filter(([,v])=>v!=="")));
