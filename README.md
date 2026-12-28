@@ -1,0 +1,40 @@
+# Nashmi Tickets — Sandbox development
+
+من قلب الأردن… إلى العالم.
+
+Arabic-first bilingual travel booking platform. The project is **not approved for live sales**. The protected review environment uses Sandbox only. Adventures remain disabled because the account does not have access. All prices are supplied by the travel API; no fabricated inventory.
+
+## Run locally
+
+Requirements: Node.js 24, npm, PostgreSQL (Neon compatible).
+
+1. `npm ci`
+2. Copy `.env.example` to `.env.local`; never commit it. Create a separate development database. Apply `migrations/0001_init.sql` once as the database owner; create a restricted application role for the runtime, with only SELECT/INSERT/UPDATE/DELETE on the six tables.
+3. Set `DATABASE_URL` using the restricted role, `NUITEE_API_KEY` to your Sandbox key, and `SESSION_SECRET` and `PII_ENCRYPTION_KEY` to different 32-byte random hex strings generated with `openssl rand -hex 32`. Set `PREVIEW_ACCESS_CODE` to a unique long random code, `APP_URL=http://localhost:3000`.
+4. `npm run dev` and open http://localhost:3000. Use the private access code.
+5. Tests: `npm run typecheck`, `npm test`, `npm run build`. Browser tests: install a supported Chromium with `npx playwright install chromium`, then `npm run e2e`.
+
+## Services and checkout
+
+- Flight search: legs-based API, verify, passenger/contact validation, checkout session with the official payment SDK. Hotel search: catalog by city and country, live rates and room offers, checkout session with official SDK. The customer is shown the amount/currency charged before starting payment.
+- Flight and hotel rates request the central markup at the provider. Returned retail prices already include provider-applied margin; do not multiply them again. The default 7% is for Sandbox evaluation, not approved for sales or guaranteed commission.
+- USD is the checkout currency; JOD is the default display currency. The free daily USD reference exchange rates from ExchangeRate-API are indicative and converted on the fly. No fabricated FX. If rates fail, the verified charge currency is displayed. Actual payment amount is the provider's final price.
+- The calendar records real lowest observed prices for searched dates within the current criteria. Unsearched dates show no price; enterprise matrix/hotel price-index not enabled.
+- Flight booking reference is distinct from ticket issuance; confirmation requires a provider-confirmed result. The SDK keeps card data out of the application server. A browser redirect is not proof of payment: the server only completes Book with the stored transaction ID. An atomic database state claim prevents concurrent Book submissions. Unknown outcomes remain pending; do not retry an uncertain payment.
+- Cancellation requires an explicit quote and confirmation. Hotel policy is evaluated from current provider details; unknown policies do not permit self-service cancellation. Refunds are pending until an authoritative settlement is available.
+- Guest session bookings work without account signup. Email OTP and confirmations require `RESEND_API_KEY` and a verified `EMAIL_FROM` for Nashmi Tickets. Administrative access is disabled until MFA is configured.
+- No production credentials, domain changes, paid add-ons, actual customer data or real purchases.
+
+## Cloudflare deployment (isolated review)
+
+The checked-in `cloudflare.config.ts` and `vite.config.ts` target a dedicated Worker `nashmi-tickets-sandbox`. Build with `npm run build:vinext`. Use the Cloudflare secrets interface for the database connection, API key, session/encryption keys and preview access code. Set `APP_URL` to the exact HTTPS Worker URL, `LIVE_BOOKING_ENABLED=false`, and the service flags. Do not copy secrets into Vite configuration or build artifacts. Do not attach custom domains or enable paid services. This setup must be validated on the live Worker, not only built.
+
+## Production switch
+
+**Do not change the key to production alone while the site remains open for review.** Key prefix selects the SDK environment automatically; production booking is blocked unless `LIVE_BOOKING_ENABLED=true`. Before explicit owner acceptance: confirm production permissions and payout/margin, real currency settlement, service terms, privacy/legal identity, verified sender, payment acceptance, ticketing, cancellations/refunds, operational reconciliation and admin MFA. Set the production key and production database/secrets using server environment settings, not code. Keep the Sandbox inaccessible to real customers. Follow the checklist in [the plan](docs/implementation-plan.md).
+
+Official references: https://docs.nuitee.com/docs/search-flights-rates · https://docs.nuitee.com/docs/build-a-flight-booking-experience · https://docs.nuitee.com/docs/user-payment · https://docs.nuitee.com/docs/direct-stripe-integration-stripe-elements · https://docs.nuitee.com/docs/canceling-a-booking · https://docs.nuitee.com/docs/flight-cancellations-refunds
+
+## Current limitations
+
+This is a functional development baseline rather than a certified production system. Adventures are blocked by provider permissions. Hotel discovery is limited to returned catalog/rate pages. The full calendar, automated reconciliation/webhooks, admin MFA/dashboard, legal approval, verified email and fully verified end-to-end payment are not complete. The test report identifies actual results separately from unit tests. Do not present pending or untested work as complete.
