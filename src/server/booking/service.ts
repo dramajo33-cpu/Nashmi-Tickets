@@ -24,14 +24,14 @@ export async function ownedBooking(id:string,owner:string,emailHash?:string){
 }
 export async function listBookings(owner:string,emailHash?:string){return (await db().select().from(bookings).where(emailHash?or(eq(bookings.owner,owner),eq(bookings.emailHash,emailHash)):eq(bookings.owner,owner)).orderBy(desc(bookings.createdAt)).limit(100)).map(publicBooking)}
 export async function verifyOffer(token:string,owner:string){
- const o=readOffer(token,owner);ensureEnabled(o.summary.kind);
+ const o=await readOffer(token,owner);ensureEnabled(o.summary.kind);
  if(o.summary.kind==="hotels")return {summary:o.summary,verified:false}; // hotel prebook is the price validation endpoint.
  const r=data(await provider("/flights/verify",{offerId:o.providerOfferId}));
  const price=flightPrice(r?.journey);
  const summary:OfferSummary={...o.summary,price,refundable:typeof r?.journey?.terms?.refundable==="boolean"?r.journey.terms.refundable:o.summary.refundable};
  const exp=Date.parse(r?.journey?.expiration??"");
  const renewed:StoredOffer={...o,summary,expires:Number.isFinite(exp)?Math.min(exp,Date.now()+9*60_000):o.expires};
- return {summary,verified:true,offerToken:seal(renewed),changed:!sameMoney(price,o.summary.price)||r?.changes?.fareChanged===true||r?.changes?.cabinChanged===true}
+ return {summary,verified:true,offerToken:await seal(renewed),changed:!sameMoney(price,o.summary.price)||r?.changes?.fareChanged===true||r?.changes?.cabinChanged===true}
 }
 function validParty(o:StoredOffer,input:CheckoutInput){
  const s=o.input;
@@ -39,9 +39,9 @@ function validParty(o:StoredOffer,input:CheckoutInput){
  else if(s.kind==="hotels"){if(input.guests.length!==s.adults+s.childrenAges.length||input.guests.some(g=>g.occupancyNumber>s.rooms))throw new AppError("INVALID_INPUT");for(let room=1;room<=s.rooms;room++){const expected=Math.floor(s.adults/s.rooms)+(room-1<s.adults%s.rooms?1:0)+(room===1?s.childrenAges.length:0);if(input.guests.filter(g=>g.occupancyNumber===room).length!==expected)throw new AppError("INVALID_INPUT")}}
 }
 export async function prebook(input:CheckoutInput,owner:string){
- const o=readOffer(input.offerToken,owner);ensureEnabled(o.summary.kind);validParty(o,input);
+ const o=await readOffer(input.offerToken,owner);ensureEnabled(o.summary.kind);validParty(o,input);
  const id=randomUUID(), emailHash=hash("email:"+input.contact.email),offerKey=hash("offer:"+o.providerOfferId);
- const [created]=await db().insert(bookings).values({id,owner,emailHash,offerKey,kind:o.summary.kind,status:"PREBOOKING",price:String(o.summary.price.amount),currency:o.summary.price.currency,markup:String(o.markup),summary:o.summary,encryptedDetails:seal({contact:input.contact,guests:input.guests,language:input.language} satisfies Details)}).onConflictDoNothing().returning();
+ const [created]=await db().insert(bookings).values({id,owner,emailHash,offerKey,kind:o.summary.kind,status:"PREBOOKING",price:String(o.summary.price.amount),currency:o.summary.price.currency,markup:String(o.markup),summary:o.summary,encryptedDetails:await seal({contact:input.contact,guests:input.guests,language:input.language} satisfies Details)}).onConflictDoNothing().returning();
  if(!created){const [old]=await db().select().from(bookings).where(and(eq(bookings.owner,owner),eq(bookings.offerKey,offerKey))).limit(1);if(old&&old.status==="PAYMENT_PENDING")return paymentView(old);throw new AppError("BOOKING_IN_PROGRESS",409)}
  await event(created);
  try{
@@ -57,12 +57,12 @@ export async function prebook(input:CheckoutInput,owner:string){
   const p=rates.length?policy(rates):o.summary.policy;
   const summary:OfferSummary={...o.summary,price,policy:p,fees:rates.length?hotelFees(rates):o.summary.fees,refundable:p?.length?p.every(x=>x.tag==="RFN"):o.summary.refundable,commission:typeof r.commission==="number"?{amount:r.commission,currency:price.currency}:o.summary.commission};
   const expiry=Date.parse(r.reservationExpiresAt??r.expiration??"");
-  const b=await patch(id,{prebookId:r.prebookId,transactionId:r.transactionId,paymentSecret:seal(r.secretKey),price:String(price.amount),currency:price.currency,summary,status:"PAYMENT_PENDING",paymentStatus:"AWAITING_CUSTOMER",expiresAt:new Date(Number.isFinite(expiry)?Math.min(expiry,Date.now()+9*60000):Date.now()+9*60000)});
+  const b=await patch(id,{prebookId:r.prebookId,transactionId:r.transactionId,paymentSecret:await seal(r.secretKey),price:String(price.amount),currency:price.currency,summary,status:"PAYMENT_PENDING",paymentStatus:"AWAITING_CUSTOMER",expiresAt:new Date(Number.isFinite(expiry)?Math.min(expiry,Date.now()+9*60000):Date.now()+9*60000)});
   return {...paymentView(b),changed:!sameMoney(price,o.summary.price)||r.cancellationChanged===true||r.boardChanged===true};
  }catch(e){const [current]=await db().select().from(bookings).where(eq(bookings.id,id));if(current?.status==="PREBOOKING")await patch(id,{status:"PREBOOK_FAILED",encryptedDetails:null});throw e}
 }
 function paymentView(row:Row){if(!row.expiresAt||row.expiresAt.getTime()<Date.now())throw new AppError("OFFER_UNAVAILABLE",409);return {booking:publicBooking(row),paymentReady:true}}
-export async function paymentSession(id:string,owner:string){const b=await ownedBooking(id,owner);ensureEnabled(b.kind);if(b.status!=="PAYMENT_PENDING"||!b.paymentSecret||!b.expiresAt||b.expiresAt.getTime()<Date.now())throw new AppError("OFFER_UNAVAILABLE",409);return {secretKey:unseal<string>(b.paymentSecret),publicKey:config().sandbox?"sandbox":"live"}}
+export async function paymentSession(id:string,owner:string){const b=await ownedBooking(id,owner);ensureEnabled(b.kind);if(b.status!=="PAYMENT_PENDING"||!b.paymentSecret||!b.expiresAt||b.expiresAt.getTime()<Date.now())throw new AppError("OFFER_UNAVAILABLE",409);return {secretKey:await unseal<string>(b.paymentSecret),publicKey:config().sandbox?"sandbox":"live"}}
 export function normalizeStatus(raw:any,kind:string){
  const status=String(raw?.status??raw?.bookingStatus??raw?.booking?.status??raw?.booking?.order?.status??"").toUpperCase();
  const confirmed=["CONFIRMED","TICKETED"].includes(status);
@@ -76,7 +76,7 @@ async function applyProviderResult(b:Row,r:any){
  const confirmed=status.status==="CONFIRMED"&&typeof providerId==="string"&&reference;
  const changes=confirmed?status:{...status,status:status.status==="CONFIRMED"?"BOOKING_PENDING":status.status,paymentStatus:status.status==="CONFIRMED"?"VERIFYING":status.paymentStatus};
  const updated=await patch(b.id,{...changes,providerId:typeof providerId==="string"?providerId:b.providerId,reference:typeof reference==="string"?reference:b.reference,paymentSecret:null});
- if(confirmed&&b.encryptedDetails){const d=unseal<Details>(b.encryptedDetails);await confirmation(updated.id,d.contact.email,String(reference),d.language)}
+ if(confirmed&&b.encryptedDetails){const d=await unseal<Details>(b.encryptedDetails);await confirmation(updated.id,d.contact.email,String(reference),d.language)}
  return publicBooking(updated);
 }
 export async function finalize(id:string,owner:string){
@@ -90,7 +90,7 @@ export async function finalize(id:string,owner:string){
  try{
   const payment={method:"TRANSACTION_ID",transactionId:b.transactionId};
   if(!b.prebookId||!b.transactionId||!b.encryptedDetails)throw new AppError("NOT_CONFIGURED",503);
-  const d=unseal<Details>(b.encryptedDetails);
+  const d=await unseal<Details>(b.encryptedDetails);
   const r=b.kind==="flights"?data(await provider("/flights/bookings",{prebookId:b.prebookId,clientReference:b.id,customTags:{NASHMI_ID:b.id},payment})):data(await provider("/rates/book",{prebookId:b.prebookId,clientReference:b.id,holder:{firstName:d.contact.firstName,lastName:d.contact.lastName,email:d.contact.email},guests:d.guests.map(g=>({...g,email:d.contact.email})),payment},{bookingHost:true}));
   return await applyProviderResult(b,r)
  }catch{const pending=await patch(id,{status:"BOOKING_PENDING",paymentStatus:"VERIFYING",paymentSecret:null});return publicBooking(pending)}

@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { createHmac,randomBytes,timingSafeEqual,createCipheriv,createDecipheriv,randomInt } from "node:crypto";
+import { createHmac,randomBytes,timingSafeEqual,randomInt } from "node:crypto";
 import { config } from "@/config/env";
 import { AppError } from "../errors";
 const equal=(a:string,b:string)=>{const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y)};
@@ -27,7 +27,20 @@ export async function authorizePreview(code:string){
 export async function customerIdentity(){const raw=unsign((await cookies()).get("nt_customer")?.value);if(!raw)return null;try{const p=JSON.parse(raw);return p.expires>Date.now()&&typeof p.emailHash==="string"?p:null}catch{return null}}
 export async function setCustomer(emailHash:string){(await cookies()).set("nt_customer",sign(JSON.stringify({emailHash,expires:Date.now()+86400000})),{...opts(),maxAge:86400})}
 export function createOtp(){return randomInt(100000,1000000).toString()}
-function key(){const v=config().PII_ENCRYPTION_KEY;if(!v)throw new AppError("NOT_CONFIGURED",503);return Buffer.from(v,"hex")}
-export function seal(value:unknown){const iv=randomBytes(12);const cipher=createCipheriv("aes-256-gcm",key(),iv);const body=Buffer.concat([cipher.update(JSON.stringify(value)),cipher.final()]);return Buffer.concat([iv,cipher.getAuthTag(),body]).toString("base64url")}
-export function unseal<T>(value:string):T{const x=Buffer.from(value,"base64url");const c=createDecipheriv("aes-256-gcm",key(),x.subarray(0,12));c.setAuthTag(x.subarray(12,28));return JSON.parse(Buffer.concat([c.update(x.subarray(28)),c.final()]).toString())}
+async function key(){const v=config().PII_ENCRYPTION_KEY;if(!v)throw new AppError("NOT_CONFIGURED",503);const bytes=new Uint8Array(Buffer.from(v,"hex"));return crypto.subtle.importKey("raw",bytes,{name:"AES-GCM"},false,["encrypt","decrypt"])}
+// Portable Web Crypto works on Node and Workers. The envelope retains the original
+// IV + authentication tag + ciphertext format for previously encrypted records.
+export async function seal(value:unknown){
+ const iv=crypto.getRandomValues(new Uint8Array(12));const plaintext=new TextEncoder().encode(JSON.stringify(value));
+ const encrypted=Buffer.from(await crypto.subtle.encrypt({name:"AES-GCM",iv,tagLength:128},await key(),plaintext));
+ return Buffer.concat([iv,encrypted.subarray(-16),encrypted.subarray(0,-16)]).toString("base64url");
+}
+export async function unseal<T>(value:string):Promise<T>{
+ const raw=Buffer.from(value,"base64url");
+ if(raw.length<29)throw new Error("INVALID_ENVELOPE");
+ const iv=new Uint8Array(raw.subarray(0,12));
+ const encrypted=new Uint8Array(Buffer.concat([raw.subarray(28),raw.subarray(12,28)]));
+ const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv,tagLength:128},await key(),encrypted);
+ return JSON.parse(new TextDecoder().decode(plain));
+}
 export function checkOrigin(req:Request){const origin=req.headers.get("origin");const allowed=new URL(config().APP_URL);if(!origin)throw new AppError("ACCESS_DENIED",403);if(allowed.hostname==="localhost"||allowed.hostname==="127.0.0.1"){const o=new URL(origin);const host=req.headers.get("host")??new URL(req.url).host;if(o.host===host&&["localhost","127.0.0.1"].includes(o.hostname))return;if(origin===new URL(req.url).origin&&["localhost","127.0.0.1"].includes(o.hostname))return;}else if(origin===allowed.origin&&new URL(origin).host===(req.headers.get("host")??new URL(req.url).host))return;throw new AppError("ACCESS_DENIED",403)}
