@@ -1,0 +1,33 @@
+import { cookies } from "next/headers";
+import { createHmac,randomBytes,timingSafeEqual,createCipheriv,createDecipheriv,randomInt } from "node:crypto";
+import { config } from "@/config/env";
+import { AppError } from "../errors";
+const equal=(a:string,b:string)=>{const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y)};
+const secret=()=>{const v=config().SESSION_SECRET;if(!v)throw new AppError("NOT_CONFIGURED",503);return v};
+export function hash(value:string){return createHmac("sha256",secret()).update(value).digest("hex")}
+export function sign(value:string){return Buffer.from(value).toString("base64url")+"."+hash(value)}
+export function unsign(input:string|undefined){
+ if(!input||input.length>4096)return null;const [encoded,sig,...rest]=input.split(".");if(!encoded||!sig||rest.length)return null;
+ const value=Buffer.from(encoded,"base64url").toString();return equal(hash(value),sig)?value:null
+}
+const opts=()=>({httpOnly:true,sameSite:"lax" as const,path:"/",secure:config().APP_URL.startsWith("https://")});
+export async function session(){
+ const jar=await cookies(); let token=unsign(jar.get("nt_session")?.value);
+ if(!token){token=randomBytes(32).toString("hex");jar.set("nt_session",sign(token),{...opts(),maxAge:86400*30})}
+ return hash("session:"+token);
+}
+export async function previewAuthorized(){
+ const c=config();if(!c.PREVIEW_ACCESS_CODE)return c.APP_URL.startsWith("http://localhost")&&process.env.NODE_ENV!=="production";
+ const value=unsign((await cookies()).get("nt_preview")?.value);return value===hash("preview:"+c.PREVIEW_ACCESS_CODE);
+}
+export async function authorizePreview(code:string){
+ const c=config();if(!c.PREVIEW_ACCESS_CODE||!equal(hash("preview:"+code),hash("preview:"+c.PREVIEW_ACCESS_CODE)))throw new AppError("ACCESS_DENIED",403);
+ (await cookies()).set("nt_preview",sign(hash("preview:"+c.PREVIEW_ACCESS_CODE)),{...opts(),maxAge:86400*7});
+}
+export async function customerIdentity(){const raw=unsign((await cookies()).get("nt_customer")?.value);if(!raw)return null;try{const p=JSON.parse(raw);return p.expires>Date.now()&&typeof p.emailHash==="string"?p:null}catch{return null}}
+export async function setCustomer(emailHash:string){(await cookies()).set("nt_customer",sign(JSON.stringify({emailHash,expires:Date.now()+86400000})),{...opts(),maxAge:86400})}
+export function createOtp(){return randomInt(100000,1000000).toString()}
+function key(){const v=config().PII_ENCRYPTION_KEY;if(!v)throw new AppError("NOT_CONFIGURED",503);return Buffer.from(v,"hex")}
+export function seal(value:unknown){const iv=randomBytes(12);const cipher=createCipheriv("aes-256-gcm",key(),iv);const body=Buffer.concat([cipher.update(JSON.stringify(value)),cipher.final()]);return Buffer.concat([iv,cipher.getAuthTag(),body]).toString("base64url")}
+export function unseal<T>(value:string):T{const x=Buffer.from(value,"base64url");const c=createDecipheriv("aes-256-gcm",key(),x.subarray(0,12));c.setAuthTag(x.subarray(12,28));return JSON.parse(Buffer.concat([c.update(x.subarray(28)),c.final()]).toString())}
+export function checkOrigin(req:Request){const origin=req.headers.get("origin");const allowed=new URL(config().APP_URL);if(!origin)throw new AppError("ACCESS_DENIED",403);if(allowed.hostname==="localhost"||allowed.hostname==="127.0.0.1"){const o=new URL(origin);const host=req.headers.get("host")??new URL(req.url).host;if(o.host===host&&["localhost","127.0.0.1"].includes(o.hostname))return;if(origin===new URL(req.url).origin&&["localhost","127.0.0.1"].includes(o.hostname))return;}else if(origin===allowed.origin&&new URL(origin).host===(req.headers.get("host")??new URL(req.url).host))return;throw new AppError("ACCESS_DENIED",403)}

@@ -1,0 +1,60 @@
+import {config} from "@/config/env";
+import {AppError} from "../../errors";
+import {provider} from "./client";
+import {seal,unseal} from "../../security/session";
+import type {SearchInput} from "./validation";
+import type {Offer,OfferSummary,StoredOffer,Segment} from "./types";
+import {type Money} from "@/server/pricing/money";
+const safe=(x:unknown)=>typeof x==="string"?x.replace(/nuit[ée]e(?:\s+air)?/gi,"").trim().slice(0,250):"";
+export function money(amount:unknown,currency:unknown):Money{
+ if(typeof amount!=="number"||!Number.isFinite(amount)||amount<0||typeof currency!=="string"||!/^[A-Z]{3}$/.test(currency))throw new AppError("PRICE_UNAVAILABLE",409);
+ return {amount,currency}
+}
+export function flightPrice(j:any){return money(j?.pricing?.display?.total,j?.pricing?.display?.currency)}
+export function policy(rates:any[]){return rates.map(r=>({tag:String(r.cancellationPolicies?.refundableTag??""),rules:(r.cancellationPolicies?.cancelPolicyInfos??[]).map((p:any)=>({cancelTime:String(p.cancelTime??""),amount:Number(p.amount??p.penaltyAmount??NaN),currency:String(p.currency??"")})).filter((p:any)=>Number.isFinite(p.amount)&&/^[A-Z]{3}$/.test(p.currency))}))}
+export function hotelFees(rates:any[]){return rates.flatMap(r=>(r.retailRate?.taxesAndFees??[]).filter((f:any)=>Number.isFinite(f.amount)).map((f:any)=>({amount:f.amount,currency:String(f.currency??""),included:f.included===true,description:safe(f.description)})))}
+export function segment(s:any):Segment{return {origin:safe(s.originCode),destination:safe(s.destinationCode),departure:safe(s.departureTime),arrival:safe(s.arrivalTime),carrier:safe(s.carrier?.marketingName)||safe(s.carrier?.marketingCode),flight:safe(s.carrier?.marketingCode)+safe(s.flight?.marketingNumber),direction:safe(s.direction),minutes:Number(s.duration?.minutes??0)}}
+function token(offerId:string,summary:OfferSummary,input:SearchInput,owner:string,markup:number,expiration?:string):Offer{
+ const providerExpiry=Date.parse(expiration??"");const expires=Math.min(Date.now()+9*60_000,Number.isFinite(providerExpiry)?providerExpiry:Infinity);
+ const payload:StoredOffer={providerOfferId:offerId,summary,input,owner,expires,markup};return {summary,token:seal(payload)}
+}
+export function readOffer(value:string,owner:string):StoredOffer{
+ try{const o=unseal<StoredOffer>(value);if(o.owner!==owner||o.expires<Date.now()||!o.providerOfferId)throw new Error();return o}catch{throw new AppError("OFFER_UNAVAILABLE",409)}
+}
+export async function search(input:SearchInput,owner:string):Promise<Offer[]>{
+ const c=config(),markup=c.MARKUP_PERCENT;
+ // USD is the confirmed checkout currency. Display conversions use FX, never change the intent.
+ if(input.kind==="adventures")throw new AppError("SERVICE_UNAVAILABLE",409);
+ if(input.kind==="flights"){
+  if(c.FLIGHTS_ENABLED!=="true")throw new AppError("SERVICE_UNAVAILABLE",409);
+  const legs=[{origin:input.origin,destination:input.destination,date:input.date,direction:"OUTBOUND"},...(input.returnDate?[{origin:input.destination,destination:input.origin,date:input.returnDate,direction:"INBOUND"}]:[])];
+  const r=await provider("/flights/rates",{legs,adults:input.adults,children:input.children,infants:input.infants,cabinClass:input.cabin,currency:"USD",country:"JO",margin:{rateSearch:markup}});
+  const out:Offer[]=[];
+  for(const group of r.data??[])for(const j of group.journeys??[]){
+   const segs=(j.segments??[]).map(segment);
+   if(!segs.length)continue;
+   for(const o of j.offers??[]){try{
+    const price=flightPrice(o);const summary:OfferSummary={kind:"flights",title:segs[0].carrier,subtitle:input.origin+" → "+input.destination,date:input.date,endDate:input.returnDate,price,segments:segs,minutes:j.totalDuration?.minutes,stops:Math.max(0,segs.length-legs.length),refundable:typeof o.terms?.refundable==="boolean"?o.terms.refundable:null,baggage:(o.baggage?.included??[]).map((b:any)=>({type:safe(b.bagType),pieces:Number(b.pieces??0),weight:b.weightKg}))};
+    if(o.offerId)out.push(token(o.offerId,summary,input,owner,markup,o.expiration))
+   }catch{/* malformed/incomplete rate not sellable */}}
+  }
+  return out.sort((a,b)=>a.summary.price.amount-b.summary.price.amount).slice(0,80)
+ }
+ if(c.HOTELS_ENABLED!=="true")throw new AppError("SERVICE_UNAVAILABLE",409);
+ const h=await provider("/data/hotels?"+new URLSearchParams({countryCode:input.country,cityName:input.city,limit:"12"}));
+ const hotels=Array.isArray(h.data)?h.data:[];if(!hotels.length)return [];
+ const hotelIds=hotels.map((x:any)=>x.id??x.hotelId).filter(Boolean);
+ const occupancies=Array.from({length:input.rooms},(_,i)=>({adults:Math.floor(input.adults/input.rooms)+(i<input.adults%input.rooms?1:0),...(i===0&&input.childrenAges.length?{children:input.childrenAges}: {})}));
+ const r=await provider("/hotels/rates",{hotelIds,occupancies,currency:"USD",guestNationality:"JO",checkin:input.date,checkout:input.checkout,margin:markup,maxRatesPerHotel:8});
+ const out:Offer[]=[];
+ for(const h of r.data??[]){const info=hotels.find((x:any)=>(x.id??x.hotelId)===h.hotelId);if(!info)continue;
+  for(const room of h.roomTypes??[]){try{const rates=room.rates??[];if(!rates.length||!room.offerId)continue;
+   const price=money(room.offerRetailRate?.amount,room.offerRetailRate?.currency);
+   const p=policy(rates);const image=info.main_photo??info.thumbnail??info.mainPhoto??info.images?.[0]?.url;
+   const summary:OfferSummary={kind:"hotels",title:safe(info.name)||h.hotelId,subtitle:safe(rates[0].name),hotelId:h.hotelId,date:input.date,endDate:input.checkout,price,board:safe(rates[0].boardName),refundable:p.every(x=>x.tag==="RFN")?true:p.some(x=>x.tag==="NRFN")?false:null,policy:p,fees:hotelFees(rates),image:typeof image==="string"&&image.startsWith("https://")?image:undefined,stars:Number(info.stars??info.starRating??0),rating:Number(info.rating??0),commission:rates.every((x:any)=>Array.isArray(x.commission))?{amount:rates.flatMap((x:any)=>x.commission).filter((x:any)=>x.currency===price.currency).reduce((a:number,x:any)=>a+Number(x.amount??0),0),currency:price.currency}:undefined};
+   out.push(token(room.offerId,summary,input,owner,markup))
+  }catch{/* skip invalid */}}
+ }
+ return out.sort((a,b)=>a.summary.price.amount-b.summary.price.amount).slice(0,80)
+}
+export async function airports(q:string){const r=await provider("/data/flights/airports?"+new URLSearchParams({q,limit:"10"}));return (r.data??[]).slice(0,10).map((x:any)=>({code:safe(x.iataCode??x.iata??x.code),name:safe(x.name??x.airportName),city:safe(x.city??x.cityName)})).filter((x:any)=>/^[A-Z]{3}$/.test(x.code))}

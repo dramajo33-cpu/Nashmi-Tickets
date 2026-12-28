@@ -1,0 +1,15 @@
+"use client";
+import Link from "next/link";
+import {Plane,Hotel,Compass,Globe,Menu,X,ShieldCheck,MapPin,BriefcaseBusiness,ChevronDown} from "lucide-react";
+import {currencies,type Currency} from "@/server/pricing/money";
+import {pageLabel,type Page} from "@/translations";
+import {usePreferences} from "./Preferences";
+import {useEffect,useState,type ReactNode} from "react";
+export function Logo(){return <Link href="/" className="logo" aria-label="Nashmi Tickets"><span className="logo-mark"><i/><em/></span><span className="brand-word">Nashmi<span> Tickets</span><small>نشمي تكتس</small></span></Link>}
+const services=[["flights",Plane],["hotels",Hotel],["adventures",Compass]] as const;
+export function Shell({page,children}:{page:Page;children:ReactNode}){
+ const {lang,setLang,currency,setCurrency,t}=usePreferences();const [menu,setMenu]=useState(false);
+ useEffect(()=>{if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{})},[]);
+ return <><header className="site-header"><div className="nav-wrap"><Logo/><nav className={menu?"nav-links open":"nav-links"} aria-label={t("التنقل","Navigation")}>{services.map(([key,Icon])=><Link className={page===key?"active":""} href={"/"+key} key={key} onClick={()=>setMenu(false)}><Icon size={18}/>{pageLabel(lang,key)}</Link>)}<Link href="/my-bookings" className={page==="my-bookings"?"active":""}><BriefcaseBusiness size={18}/>{pageLabel(lang,"my-bookings")}</Link></nav><div className="header-controls"><label className="currency-select"><select aria-label={t("العملة","Currency")} value={currency} onChange={e=>setCurrency(e.target.value as Currency)}>{currencies.map(c=><option key={c}>{c}</option>)}</select><ChevronDown size={14}/></label><button className="language" onClick={()=>setLang(lang==="ar"?"en":"ar")}><Globe size={18}/>{lang==="ar"?"EN":"عربي"}</button><button className="menu-toggle" onClick={()=>setMenu(!menu)} aria-label={t("القائمة","Menu")}>{menu?<X/>:<Menu/>}</button></div></div></header>
+ <main>{children}</main><footer><div className="footer-inner"><section><Logo/><p>{t("من قلب الأردن… إلى العالم.","From the heart of Jordan… to the world.")}</p><small><MapPin size={14}/>{t("الأردن","Jordan")}</small></section><section><h3>{t("اكتشف","Explore")}</h3>{["flights","hotels","adventures","my-bookings"].map(p=><Link key={p} href={"/"+p}>{pageLabel(lang,p)}</Link>)}</section><section><h3>{t("المساعدة","Support")}</h3>{["about","contact","faq"].map(p=><Link key={p} href={"/"+p}>{pageLabel(lang,p)}</Link>)}</section><section><h3>{t("المعلومات القانونية","Legal")}</h3>{["terms","privacy","refund-policy","cookies"].map(p=><Link key={p} href={"/"+p}>{pageLabel(lang,p)}</Link>)}</section></div><div className="footer-bottom"><span>© {new Date().getFullYear()} Nashmi Tickets</span><span><ShieldCheck size={17}/>{t("الدفع الآمن عبر أداة الدفع المعتمدة","Secure payments via the official payment form")}</span><a href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer">Exchange rates by ExchangeRate-API</a></div></footer></>
+}

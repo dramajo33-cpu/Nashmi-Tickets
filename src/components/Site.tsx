@@ -1,0 +1,8 @@
+"use client";
+import type {Page} from "@/translations";
+import {Preferences} from "./Preferences";
+import {Shell} from "./Shell";
+import {SearchExperience} from "./Search";
+import {BookingPage} from "./Bookings";
+import {Info} from "./Info";
+export function Site({page}:{page:Page}){return <Preferences><Shell page={page}>{page==="home"?<SearchExperience home/>:page==="flights"||page==="hotels"||page==="adventures"?<SearchExperience initial={page}/>:["my-bookings","login","payment-return"].includes(page)?<BookingPage paymentReturn={page==="payment-return"}/>:<Info page={page}/>}</Shell></Preferences>}
