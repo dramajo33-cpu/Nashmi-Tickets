@@ -2,7 +2,7 @@ import {readFlightFinancials} from "./refund-financials";
 import {quoteCancellation,requestCancellation,reconcileCancellation} from "./cancellation";
 export {hotelRefund} from "./cancellation-model";
 import {randomUUID} from "node:crypto";
-import {and,eq,or,desc,sql} from "drizzle-orm";
+import {and,eq,or,desc,sql,asc,lt,ne} from "drizzle-orm";
 import {db} from "@/database/db";
 import {bookings,bookingEvents,cancellationQuotes} from "@/database/schema";
 import {config} from "@/config/env";
@@ -164,7 +164,7 @@ async function applyProviderResult(b:Row,r:any){
  const providerId=r?.bookingId??r?.booking?.bookingId??b.providerId;
  const reference=r?.airlineLocators?.[0]?.airlinePnr??r?.booking?.airlineLocators?.[0]?.airlinePnr??r?.hotelConfirmationCode??r?.bookingRef??r?.booking?.bookingRef??b.reference??providerId??null;
  const confirmed=status.status==="CONFIRMED"&&typeof providerId==="string"&&reference;
- const changes={...status,status:status.status==="CONFIRMED"&&!confirmed?"BOOKING_PENDING":b.status==="CONFIRMED"&&status.status==="BOOKING_PENDING"?"CONFIRMED":status.status,paymentStatus:status.status==="CANCELLED"?"REFUND_PENDING":b.paymentStatus==="CONFIRMED"?"CONFIRMED":status.paymentStatus};
+ const changes={...status,ticketStatus:b.ticketStatus==="TICKETED"&&status.status!=="CANCELLED"?"TICKETED":status.ticketStatus,status:status.status==="CONFIRMED"&&!confirmed?"BOOKING_PENDING":b.status==="CONFIRMED"&&status.status==="BOOKING_PENDING"?"CONFIRMED":status.status,paymentStatus:status.status==="CANCELLED"?"REFUND_PENDING":b.paymentStatus==="CONFIRMED"?"CONFIRMED":status.paymentStatus};
  let details:Details|undefined;
  if(b.encryptedDetails){
   details=await unseal<Details>(b.encryptedDetails);
@@ -173,9 +173,12 @@ async function applyProviderResult(b:Row,r:any){
    details.passengers=passengers.slice(0,30).filter((p:any)=>typeof p?.firstName==="string"&&typeof p?.lastName==="string").map((p:any)=>({firstName:p.firstName.slice(0,120),lastName:p.lastName.slice(0,120)}));
   }
  }
- const [updated]=await db().update(bookings).set({...changes,...(financials?{summary:{...summary,financials}}:{}),providerId:typeof providerId==="string"?providerId:b.providerId,reference:typeof reference==="string"?reference:b.reference,paymentSecret:null,...(details?{encryptedDetails:await seal(details)}:{}),updatedAt:new Date()}).where(and(eq(bookings.id,b.id),eq(bookings.status,b.status),eq(bookings.paymentStatus,b.paymentStatus))).returning();
+ const [updated]=await db().update(bookings).set({...changes,...(financials?{summary:{...summary,financials}}:{}),providerId:typeof providerId==="string"?providerId:b.providerId,reference:typeof reference==="string"?reference:b.reference,paymentSecret:null,...(details?{encryptedDetails:await seal(details)}:{}),updatedAt:new Date()}).where(and(eq(bookings.id,b.id),eq(bookings.status,b.status),eq(bookings.paymentStatus,b.paymentStatus),eq(bookings.ticketStatus,b.ticketStatus),eq(bookings.updatedAt,b.updatedAt))).returning();
  if(!updated){const [current]=await db().select().from(bookings).where(eq(bookings.id,b.id));return publicBooking(current)}
- await event(updated);
+ if(updated.status!==b.status||updated.paymentStatus!==b.paymentStatus||updated.ticketStatus!==b.ticketStatus)await event(updated);
+ if(updated.paymentStatus==="VERIFYING"&&details&&updated.providerId&&updated.reference&&["BOOKING_PENDING","CONFIRMED"].includes(updated.status)){
+  try{await bookingNotification(updated,details,"pending")}catch{/* Never turn a mail failure into another charge. */}
+ }
  if(updated.paymentStatus==="CONFIRMED"&&details&&["BOOKING_PENDING","CONFIRMED"].includes(updated.status)&&updated.reference){
   try{await bookingNotification(updated,details,updated.status==="CONFIRMED"?"confirmation":"payment")}catch{/* Email failure must never reverse payment or booking state. */}
  }
@@ -217,6 +220,21 @@ export async function reconcile(b:Row){
  const r=data(await provider((b.kind==="flights"?"/flights/bookings/":"/bookings/")+encodeURIComponent(pid),undefined,{bookingHost:b.kind==="hotels"}));
  if(b.status==="CANCEL_PENDING"&&normalizeStatus(r,b.kind).status!=="CANCELLED")return publicBooking(b);
  return applyProviderResult(b,r);
+}
+// The browser and webhooks are not the only recovery mechanism. Scheduled reads
+// continue after the customer closes the page and never call a booking or payment POST.
+export async function reconcileDueBookings(){
+ if(!config().bookingAllowed)return;
+ const now=new Date(),cutoff=new Date(now.getTime()-120000);
+ const pending=or(eq(bookings.status,"BOOKING_PENDING"),and(eq(bookings.status,"CONFIRMED"),or(eq(bookings.paymentStatus,"VERIFYING"),and(eq(bookings.kind,"flights"),ne(bookings.ticketStatus,"TICKETED")))));
+ const rows=await db().select().from(bookings).where(and(pending,lt(bookings.updatedAt,cutoff))).orderBy(asc(bookings.updatedAt)).limit(10);
+ // Sequential provider reads avoid a burst beyond sandbox API limits.
+ for(const b of rows){
+  try{await reconcile(b)}catch(e){console.warn("booking_reconcile_failed",e instanceof AppError?e.message:"unexpected")}
+  // Rotate even when a lookup has no result or the provider is unavailable;
+  // the equality check prevents overwriting a concurrent successful update.
+  await db().update(bookings).set({updatedAt:new Date()}).where(and(eq(bookings.id,b.id),eq(bookings.updatedAt,b.updatedAt),eq(bookings.status,b.status),eq(bookings.paymentStatus,b.paymentStatus)));
+ }
 }
 export async function cancelQuote(id:string,owner:string,emailHash?:string){return quoteCancellation(await ownedBooking(id,owner,emailHash))}
 export async function cancel(id:string,token:string,owner:string,emailHash?:string){

@@ -11,7 +11,9 @@ export async function sendEmail(to:string,subject:string,text:string,idempotency
  if(!r.ok)throw new AppError("EMAIL_UNAVAILABLE",503);
 }
 export async function bookingNotification(b:ReceiptBooking,d:ReceiptDetails,kind:NotificationKind){
- if(b.paymentStatus!=="CONFIRMED"||!["BOOKING_PENDING","CONFIRMED"].includes(b.status)||kind==="confirmation"&&b.status!=="CONFIRMED")return false;
+ if(kind==="pending"){
+  if(b.paymentStatus!=="VERIFYING"||!["BOOKING_PENDING","CONFIRMED"].includes(b.status)||!b.reference)return false;
+ }else if(b.paymentStatus!=="CONFIRMED"||!["BOOKING_PENDING","CONFIRMED"].includes(b.status)||kind==="confirmation"&&b.status!=="CONFIRMED")return false;
  return deliverNotification(b.id,d,kind,renderBookingEmail(b,d,kind));
 }
 export async function deliverNotification(id:string,d:ReceiptDetails,kind:string,message:{subject:string;text:string}){

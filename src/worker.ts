@@ -1,4 +1,5 @@
 import handler from "vinext/server/fetch-handler";
+import {reconcileDueBookings} from "./server/booking/service";
 import {reconcileDueCancellations} from "./server/booking/cancellation";
 export default {
  ...handler,
@@ -11,5 +12,5 @@ export default {
   }
   return handler.fetch(request,env,ctx);
  },
- async scheduled(){await reconcileDueCancellations()},
+ async scheduled(){await Promise.all([reconcileDueCancellations(),reconcileDueBookings()])},
 };

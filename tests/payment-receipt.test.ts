@@ -18,4 +18,8 @@ describe("Payment receipt",()=>{
   expect(r.text).toContain("Payment captured as reported by provider: 180.4 USD");
   expect(r.text).toContain("differ");
  });
+ it("acknowledges a pending request without falsely confirming the payment",()=>{
+  const r=renderBookingEmail({...b,paymentStatus:"VERIFYING"},d,"pending");
+  expect(r.subject).toContain("booking request received");expect(r.text).toContain("payment has not yet been confirmed");expect(r.text).toContain("Do not pay again");expect(r.text).not.toContain("Payment received.");
+ });
 });
