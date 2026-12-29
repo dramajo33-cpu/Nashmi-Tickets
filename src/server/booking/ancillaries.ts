@@ -8,23 +8,24 @@ export type BagOption={key:string;serviceId:string;name:string;bagType:string;we
 export type ExtraState={options:BagOption[];passengerTypes:number[];selected:Selection[];version:number;expiresAt?:number};
 export type ExtrasView=Omit<ExtraState,"options">&{options:Omit<BagOption,"serviceId">[]};
 export function readCatalog(raw:any,currency:string,key:()=>string):BagOption[]{
- if(!Array.isArray(raw?.groups))return [];
- const options:BagOption[]=[];const seen=new Set<string>();
+ if(!Array.isArray(raw?.groups)){console.info("baggage_catalog",JSON.stringify({present:raw!=null,groupsArray:false}));return [];}
+ const options:BagOption[]=[];const seen=new Set<string>();const rejected={group:0,service:0,passenger:0,currency:0,price:0};
  for(const g of raw.groups){
-  if(g?.available===false||String(g?.category??g?.type).toLowerCase()!=="baggage"||!Array.isArray(g.services))continue;
+  if(g?.available===false||String(g?.category??g?.type).toLowerCase()!=="baggage"||!Array.isArray(g.services)){rejected.group++;continue;}
   for(const s of g.services){
-   if(s?.available===false||typeof s?.serviceId!=="string"||seen.has(s.serviceId)||String(s.category??g.category??g.type).toLowerCase()!=="baggage")continue;
+   if(s?.available===false||typeof s?.serviceId!=="string"||seen.has(s.serviceId)||String(s.category??g.category??g.type).toLowerCase()!=="baggage"){rejected.service++;continue;}
    const passengerType=String(s.passengerType??"").toUpperCase();
-   if(!["ALL","ADT","CHD","INF"].includes(passengerType))continue;
+   if(!["ALL","ADT","CHD","INF"].includes(passengerType)){rejected.passenger++;continue;}
    try{
     const price=money(s.pricing?.display?.amount,s.pricing?.display?.currency);
-    if(price.currency!==currency)continue;
+    if(price.currency!==currency){rejected.currency++;continue;}
     const bag=s.metadata?.baggage??{};const max=bag.maxQuantity??s.maxQuantity;
     options.push({key:key(),serviceId:s.serviceId,name:safe(s.name),bagType:safe(bag.bagType),segmentKey:safe(s.segmentKey??g.segmentKey)||undefined,passengerType,maxQuantity:Number.isInteger(max)&&max>0?Math.min(max,10):1,price,weight:typeof bag.weightKg==="number"&&Number.isFinite(bag.weightKg)&&bag.weightKg>0?bag.weightKg:undefined});
     seen.add(s.serviceId);
-   }catch{/* never expose unpriced services */}
+   }catch{rejected.price++;/* never expose unpriced services */}
   }
  }
+ console.info("baggage_catalog",JSON.stringify({groups:raw.groups.length,accepted:options.length,rejected}));
  return options;
 }
 export function eligible(option:Pick<BagOption,"passengerType">,type:number){return option.passengerType==="ALL"||option.passengerType===["ADT","CHD","INF"][type]}
