@@ -1,4 +1,4 @@
-import {pgTable,text,uuid,timestamp,integer,jsonb,numeric,uniqueIndex,index} from "drizzle-orm/pg-core";
+import {pgTable,boolean,text,uuid,timestamp,integer,jsonb,numeric,uniqueIndex,index} from "drizzle-orm/pg-core";
 export const bookings=pgTable("bookings",{
  id:uuid("id").primaryKey(),owner:text("owner").notNull(),emailHash:text("email_hash").notNull(),offerKey:text("offer_key").notNull(),
  kind:text("kind").notNull(),status:text("status").notNull(),paymentStatus:text("payment_status").notNull().default("NONE"),
@@ -12,3 +12,6 @@ export const otpChallenges=pgTable("otp_challenges",{emailHash:text("email_hash"
 export const rateLimits=pgTable("rate_limits",{key:text("key").primaryKey(),count:integer("count").notNull(),expiresAt:timestamp("expires_at",{withTimezone:true}).notNull()});
 export const emailEvents=pgTable("email_events",{key:text("key").primaryKey(),bookingId:uuid("booking_id").references(()=>bookings.id),status:text("status").notNull(),createdAt:timestamp("created_at",{withTimezone:true}).defaultNow().notNull()});
 export const cancellationQuotes=pgTable("cancellation_quotes",{bookingId:uuid("booking_id").primaryKey().references(()=>bookings.id),quote:jsonb("quote").notNull(),token:text("token").notNull(),expiresAt:timestamp("expires_at",{withTimezone:true}).notNull()});
+export const siteSettings=pgTable("site_settings",{id:text("id").primaryKey(),value:jsonb("value").notNull(),version:integer("version").notNull().default(1),updatedAt:timestamp("updated_at",{withTimezone:true}).defaultNow().notNull()});
+export const adminStaff=pgTable("admin_staff",{id:uuid("id").primaryKey(),username:text("username").unique().notNull(),displayName:text("display_name").notNull(),role:text("role").notNull(),accessHash:text("access_hash").notNull(),encryptedTotp:text("encrypted_totp").notNull(),enabled:boolean("enabled").notNull().default(true),version:integer("version").notNull().default(1),createdAt:timestamp("created_at",{withTimezone:true}).defaultNow().notNull()});
+export const adminAudit=pgTable("admin_audit",{id:uuid("id").primaryKey(),actor:text("actor").notNull(),action:text("action").notNull(),target:text("target").notNull(),detail:jsonb("detail").notNull(),createdAt:timestamp("created_at",{withTimezone:true}).defaultNow().notNull()});

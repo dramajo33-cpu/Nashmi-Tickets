@@ -8,7 +8,8 @@ import {exchangeRates} from "@/server/pricing/fx";
 import {prebook,paymentSession,finalize,listBookings,ownedBooking,publicBooking,verifyOffer,cancelQuote,cancel,refresh,reconcile} from "@/server/booking/service";
 import {requestCode,verifyCode} from "@/server/security/customer";
 import {config} from "@/config/env";
-import {adminLogin,adminDashboard,adminAuthorized} from "@/server/security/admin";
+import {adminRoute} from "@/server/admin/routes";
+import {publicSettings} from "@/server/admin/settings";
 import {db} from "@/database/db";
 import {bookings} from "@/database/schema";
 import {eq} from "drizzle-orm";
@@ -25,7 +26,9 @@ async function dispatch(req:Request,context:{params:Promise<{path:string[]}>}){
   if(!await previewAuthorized())throw new AppError("ACCESS_DENIED",403);
   const owner=await session();const customer=await customerIdentity();
   await limit("api:"+owner,100,60);
-  if(path==="status"&&m==="GET"){const c=config();return ok({flights:c.FLIGHTS_ENABLED==="true",hotels:c.HOTELS_ENABLED==="true",adventures:false,email:!!(c.RESEND_API_KEY&&c.EMAIL_FROM)})}
+  if(path.startsWith("admin/"))return await adminRoute(req,path,owner);
+  if(path==="public-settings"&&m==="GET")return ok(await publicSettings());
+  if(path==="status"&&m==="GET"){const c=config(),s=await publicSettings();return ok({flights:s.flights,hotels:s.hotels,adventures:false,email:!!(c.RESEND_API_KEY&&c.EMAIL_FROM)})}
   if(path==="rates"&&m==="GET"){const r=await exchangeRates();return ok({rates:r.rates,updated:r.updated})}
   if(path==="airports"&&m==="GET"){await limit("airport:"+owner,20,60);const q=parse(z.string().trim().min(2).max(60),new URL(req.url).searchParams.get("q"));return ok({airports:await airports(q)})}
   if(path==="search"&&m==="POST"){await limit("search:"+owner,8,60);return ok({offers:await search(parse(searchSchema,await input(req)),owner)})}
@@ -40,9 +43,6 @@ async function dispatch(req:Request,context:{params:Promise<{path:string[]}>}){
   if(path==="cancel"&&m==="POST"){const {bookingId,token}=parse(z.object({bookingId:id,token:z.uuid()}),await input(req));return ok(await cancel(bookingId,token,owner,customer?.emailHash))}
   if(path==="otp"&&m==="POST"){await limit("otp:"+owner,3,300);const b=parse(z.object({email:z.email().transform(s=>s.toLowerCase()),language:z.enum(["ar","en"])}),await input(req));await requestCode(b.email,b.language);return ok({ok:true})}
   if(path==="otp-verify"&&m==="POST"){await limit("otp-verify:"+owner,10,300);const b=parse(z.object({email:z.email().transform(s=>s.toLowerCase()),code:z.string().regex(/^\d{6}$/)}),await input(req));await verifyCode(b.email,b.code);return ok({ok:true})}
-  if(path==="admin/login"&&m==="POST"){const b=parse(z.object({access:z.string().min(20).max(200),otp:z.string().regex(/^\d{6}$/)}),await input(req));await limit("admin-ip:"+(req.headers.get("cf-connecting-ip")??"local"),8,300);await adminLogin(b.access,b.otp,owner);return ok({ok:true})}
-  if(path==="admin/dashboard"&&m==="GET")return ok(await adminDashboard(owner));
-  if(path==="admin/reconcile"&&m==="POST"){if(!await adminAuthorized(owner))throw new AppError("ACCESS_DENIED",403);const {bookingId}=parse(z.object({bookingId:id}),await input(req));await limit("admin-reconcile:"+owner,8,60);const [row]=await db().select().from(bookings).where(eq(bookings.id,bookingId));if(!row)throw new AppError("NOT_FOUND",404);return ok(await reconcile(row))}
   throw new AppError("NOT_FOUND",404)
  }catch(error){return errorResponse(error)}
 }

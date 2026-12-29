@@ -3,6 +3,7 @@ import {and,eq,or,desc,sql} from "drizzle-orm";
 import {db} from "@/database/db";
 import {bookings,bookingEvents,cancellationQuotes} from "@/database/schema";
 import {config} from "@/config/env";
+import {getSettings} from "../admin/settings";
 import {AppError} from "../errors";
 import {hash,seal,unseal} from "../security/session";
 import {confirmation} from "../email/send";
@@ -14,7 +15,8 @@ import {sameMoney,round} from "../pricing/money";
 type Row=typeof bookings.$inferSelect;
 type Details={contact:CheckoutInput["contact"];guests:CheckoutInput["guests"];language:string};
 function data(j:any){return Array.isArray(j.data)?j.data[0]:j.data}
-function ensureEnabled(kind:string){const c=config();if(!c.bookingAllowed||kind==="flights"&&c.FLIGHTS_ENABLED!=="true"||kind==="hotels"&&c.HOTELS_ENABLED!=="true")throw new AppError("SERVICE_UNAVAILABLE",409)}
+async function ensureEnabled(kind:string){const c=config(),{value:s}=await getSettings();if(!c.bookingAllowed||!(kind==="flights"?s.flights:kind==="hotels"?s.hotels:false))throw new AppError("SERVICE_UNAVAILABLE",409)}
+function ensureSettlement(){if(!config().bookingAllowed)throw new AppError("SERVICE_UNAVAILABLE",409)}
 export function publicBooking(b:Row){return {id:b.id,kind:b.kind,status:b.status,paymentStatus:b.paymentStatus,ticketStatus:b.ticketStatus,reference:b.reference,price:{amount:Number(b.price),currency:b.currency},summary:b.summary,refund:b.refund===null?null:{amount:Number(b.refund),currency:b.refundCurrency},expiresAt:b.expiresAt,createdAt:b.createdAt}}
 async function event(b:Row){await db().insert(bookingEvents).values({id:randomUUID(),bookingId:b.id,status:b.status,paymentStatus:b.paymentStatus})}
 async function patch(id:string,values:Partial<typeof bookings.$inferInsert>){const [b]=await db().update(bookings).set({...values,updatedAt:new Date()}).where(eq(bookings.id,id)).returning();await event(b);return b}
@@ -24,7 +26,7 @@ export async function ownedBooking(id:string,owner:string,emailHash?:string){
 }
 export async function listBookings(owner:string,emailHash?:string){return (await db().select().from(bookings).where(emailHash?or(eq(bookings.owner,owner),eq(bookings.emailHash,emailHash)):eq(bookings.owner,owner)).orderBy(desc(bookings.createdAt)).limit(100)).map(publicBooking)}
 export async function verifyOffer(token:string,owner:string){
- const o=await readOffer(token,owner);ensureEnabled(o.summary.kind);
+ const o=await readOffer(token,owner);await ensureEnabled(o.summary.kind);
  if(o.summary.kind==="hotels")return {summary:o.summary,verified:false}; // hotel prebook is the price validation endpoint.
  const r=data(await provider("/flights/verify",{offerId:o.providerOfferId}));
  const price=flightPrice(r?.journey);
@@ -39,7 +41,7 @@ function validParty(o:StoredOffer,input:CheckoutInput){
  else if(s.kind==="hotels"){if(input.guests.length!==s.adults+s.childrenAges.length||input.guests.some(g=>g.occupancyNumber>s.rooms))throw new AppError("INVALID_INPUT");for(let room=1;room<=s.rooms;room++){const expected=Math.floor(s.adults/s.rooms)+(room-1<s.adults%s.rooms?1:0)+(room===1?s.childrenAges.length:0);if(input.guests.filter(g=>g.occupancyNumber===room).length!==expected)throw new AppError("INVALID_INPUT")}}
 }
 export async function prebook(input:CheckoutInput,owner:string){
- const o=await readOffer(input.offerToken,owner);ensureEnabled(o.summary.kind);validParty(o,input);
+ const o=await readOffer(input.offerToken,owner);await ensureEnabled(o.summary.kind);validParty(o,input);
  const id=randomUUID(), emailHash=hash("email:"+input.contact.email),offerKey=hash("offer:"+o.providerOfferId);
  const [created]=await db().insert(bookings).values({id,owner,emailHash,offerKey,kind:o.summary.kind,status:"PREBOOKING",price:String(o.summary.price.amount),currency:o.summary.price.currency,markup:String(o.markup),summary:o.summary,encryptedDetails:await seal({contact:input.contact,guests:input.guests,language:input.language} satisfies Details)}).onConflictDoNothing().returning();
  if(!created){const [old]=await db().select().from(bookings).where(and(eq(bookings.owner,owner),eq(bookings.offerKey,offerKey))).limit(1);if(old&&old.status==="PAYMENT_PENDING")return paymentView(old);throw new AppError("BOOKING_IN_PROGRESS",409)}
@@ -62,7 +64,7 @@ export async function prebook(input:CheckoutInput,owner:string){
  }catch(e){const [current]=await db().select().from(bookings).where(eq(bookings.id,id));if(current?.status==="PREBOOKING")await patch(id,{status:"PREBOOK_FAILED",encryptedDetails:null});throw e}
 }
 function paymentView(row:Row){if(!row.expiresAt||row.expiresAt.getTime()<Date.now())throw new AppError("OFFER_UNAVAILABLE",409);return {booking:publicBooking(row),paymentReady:true}}
-export async function paymentSession(id:string,owner:string){const b=await ownedBooking(id,owner);ensureEnabled(b.kind);if(b.status!=="PAYMENT_PENDING"||!b.paymentSecret||!b.expiresAt||b.expiresAt.getTime()<Date.now())throw new AppError("OFFER_UNAVAILABLE",409);return {secretKey:await unseal<string>(b.paymentSecret),publicKey:config().sandbox?"sandbox":"live"}}
+export async function paymentSession(id:string,owner:string){const b=await ownedBooking(id,owner);ensureSettlement();if(b.status!=="PAYMENT_PENDING"||!b.paymentSecret||!b.expiresAt||b.expiresAt.getTime()<Date.now())throw new AppError("OFFER_UNAVAILABLE",409);return {secretKey:await unseal<string>(b.paymentSecret),publicKey:config().sandbox?"sandbox":"live"}}
 export function normalizeStatus(raw:any,kind:string){
  const status=String(raw?.status??raw?.bookingStatus??raw?.booking?.status??raw?.booking?.order?.status??"").toUpperCase();
  const confirmed=["CONFIRMED","TICKETED"].includes(status);
@@ -80,7 +82,7 @@ async function applyProviderResult(b:Row,r:any){
  return publicBooking(updated);
 }
 export async function finalize(id:string,owner:string){
- const b=await ownedBooking(id,owner);ensureEnabled(b.kind);
+ const b=await ownedBooking(id,owner);ensureSettlement();
  if(b.status!=="PAYMENT_PENDING")return publicBooking(b);
  // A browser return is not proof of payment. Only Book with the stored transactionId can confirm it.
  // An atomic claim ensures at most one call; ambiguous outcomes remain pending for reconciliation.
@@ -146,7 +148,7 @@ export async function cancelQuote(id:string,owner:string,emailHash?:string){
  return {...quote,token}
 }
 export async function cancel(id:string,token:string,owner:string,emailHash?:string){
- const b=await ownedBooking(id,owner,emailHash);ensureEnabled(b.kind);
+ const b=await ownedBooking(id,owner,emailHash);ensureSettlement();
  const [q]=await db().select().from(cancellationQuotes).where(eq(cancellationQuotes.bookingId,id));if(!q||q.token!==hash(token)||q.expiresAt.getTime()<Date.now()||!b.providerId)throw new AppError("QUOTE_UNAVAILABLE",409);
  const [claim]=await db().update(bookings).set({status:"CANCEL_PENDING",updatedAt:new Date()}).where(and(eq(bookings.id,id),eq(bookings.status,"CONFIRMED"))).returning();if(!claim)return publicBooking(await ownedBooking(id,owner,emailHash));
  await event(claim);

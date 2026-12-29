@@ -1,4 +1,4 @@
-import {config} from "@/config/env";
+import {getSettings} from "../../admin/settings";
 import {AppError} from "../../errors";
 import {provider} from "./client";
 import {seal,unseal} from "../../security/session";
@@ -22,11 +22,11 @@ export async function readOffer(value:string,owner:string):Promise<StoredOffer>{
  try{const o=await unseal<StoredOffer>(value);if(o.owner!==owner||o.expires<Date.now()||!o.providerOfferId)throw new Error();return o}catch{throw new AppError("OFFER_UNAVAILABLE",409)}
 }
 export async function search(input:SearchInput,owner:string):Promise<Offer[]>{
- const c=config(),markup=c.MARKUP_PERCENT;
+ const {value:c}=await getSettings(),markup=c.markup;if(!c.currencies.includes(input.currency))throw new AppError("INVALID_INPUT",400);
  // USD is the confirmed checkout currency. Display conversions use FX, never change the intent.
  if(input.kind==="adventures")throw new AppError("SERVICE_UNAVAILABLE",409);
  if(input.kind==="flights"){
-  if(c.FLIGHTS_ENABLED!=="true")throw new AppError("SERVICE_UNAVAILABLE",409);
+  if(!c.flights)throw new AppError("SERVICE_UNAVAILABLE",409);
   const legs=[{origin:input.origin,destination:input.destination,date:input.date,direction:"OUTBOUND"},...(input.returnDate?[{origin:input.destination,destination:input.origin,date:input.returnDate,direction:"INBOUND"}]:[])];
   const r=await provider("/flights/rates",{legs,adults:input.adults,children:input.children,infants:input.infants,cabinClass:input.cabin,currency:"USD",country:"JO",margin:{rateSearch:markup}});
   const out:{id:string;summary:OfferSummary;expiration?:string}[]=[];
@@ -40,7 +40,7 @@ export async function search(input:SearchInput,owner:string):Promise<Offer[]>{
   }
   return Promise.all(out.sort((a,b)=>a.summary.price.amount-b.summary.price.amount).slice(0,80).map(o=>token(o.id,o.summary,input,owner,markup,o.expiration)))
  }
- if(c.HOTELS_ENABLED!=="true")throw new AppError("SERVICE_UNAVAILABLE",409);
+ if(!c.hotels)throw new AppError("SERVICE_UNAVAILABLE",409);
  const h=await provider("/data/hotels?"+new URLSearchParams({countryCode:input.country,cityName:input.city,limit:"12"}));
  const hotels=Array.isArray(h.data)?h.data:[];if(!hotels.length)return [];
  const hotelIds=hotels.map((x:any)=>x.id??x.hotelId).filter(Boolean);

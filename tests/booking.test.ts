@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {randomUUID} from "node:crypto";
 import {hotelRefund,normalizeStatus} from "../src/server/booking/service";
 let db:PGlite;
-beforeAll(async()=>{db=new PGlite();await db.exec(readFileSync("migrations/0001_init.sql","utf8"))});
+beforeAll(async()=>{db=new PGlite();await db.exec(readFileSync("migrations/0001_init.sql","utf8"))},30000);
 afterAll(()=>db.close());
 describe("booking state and protection",()=>{
  it("unconfirmed response cannot become paid",()=>expect(normalizeStatus({status:"PENDING_CONFIRMATION"},"flights")).toEqual({status:"BOOKING_PENDING",paymentStatus:"VERIFYING",ticketStatus:"NOT_ISSUED"}));
