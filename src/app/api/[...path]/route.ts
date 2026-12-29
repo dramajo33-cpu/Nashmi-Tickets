@@ -1,6 +1,7 @@
 import {z} from "zod";
 import {searchSchema,checkoutSchema} from "@/server/providers/nuitee/validation";
-import {search,airports} from "@/server/providers/nuitee/search";
+import {search} from "@/server/providers/nuitee/search";
+import {airports,countries,cities} from "@/server/providers/nuitee/destinations";
 import {AppError,errorResponse} from "@/server/errors";
 import {authorizePreview,previewAuthorized,session,customerIdentity,checkOrigin,hash} from "@/server/security/session";
 import {limit} from "@/server/security/rate-limit";
@@ -30,7 +31,9 @@ async function dispatch(req:Request,context:{params:Promise<{path:string[]}>}){
   if(path==="public-settings"&&m==="GET")return ok(await publicSettings());
   if(path==="status"&&m==="GET"){const c=config(),s=await publicSettings();return ok({flights:s.flights,hotels:s.hotels,adventures:false,email:!!(c.RESEND_API_KEY&&c.EMAIL_FROM)})}
   if(path==="rates"&&m==="GET"){const r=await exchangeRates();return ok({rates:r.rates,updated:r.updated})}
-  if(path==="airports"&&m==="GET"){await limit("airport:"+owner,20,60);const q=parse(z.string().trim().min(2).max(60),new URL(req.url).searchParams.get("q"));return ok({airports:await airports(q)})}
+  if(path==="airports"&&m==="GET"){await limit("airport:"+owner,35,60);const q=parse(z.string().trim().min(2).max(60),new URL(req.url).searchParams.get("q"));return ok({airports:await airports(q)})}
+  if(path==="countries"&&m==="GET"){await limit("countries:"+owner,10,60);return ok({countries:await countries()})}
+  if(path==="cities"&&m==="GET"){await limit("cities:"+owner,20,60);const country=parse(z.string().regex(/^[A-Z]{2}$/),new URL(req.url).searchParams.get("country"));return ok({cities:await cities(country)})}
   if(path==="search"&&m==="POST"){await limit("search:"+owner,8,60);return ok({offers:await search(parse(searchSchema,await input(req)),owner)})}
   if(path==="verify"&&m==="POST"){const {offerToken}=parse(z.object({offerToken:z.string().max(20000)}),await input(req));return ok(await verifyOffer(offerToken,owner))}
   if(path==="checkout"&&m==="POST"){await limit("checkout:"+owner,5,300);return ok(await prebook(parse(checkoutSchema,await input(req)),owner))}

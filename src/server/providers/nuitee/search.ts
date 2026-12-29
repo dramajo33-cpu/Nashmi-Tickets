@@ -57,4 +57,3 @@ export async function search(input:SearchInput,owner:string):Promise<Offer[]>{
  }
  return Promise.all(out.sort((a,b)=>a.summary.price.amount-b.summary.price.amount).slice(0,80).map(o=>token(o.id,o.summary,input,owner,markup,o.expiration)))
 }
-export async function airports(q:string){const r=await provider("/data/flights/airports?"+new URLSearchParams({q,limit:"10"}));return (r.data??[]).slice(0,10).map((x:any)=>({code:safe(x.iataCode??x.iata??x.code),name:safe(x.name??x.airportName),city:safe(x.city??x.cityName)})).filter((x:any)=>/^[A-Z]{3}$/.test(x.code))}

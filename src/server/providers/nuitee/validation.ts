@@ -7,7 +7,7 @@ const code=z.string().regex(/^[A-Z]{2}$/);
 const int=(min:number,max:number)=>z.number().int().min(min).max(max);
 const common={currency:z.enum(currencies),language:z.enum(["ar","en"]).default("ar"),date:future};
 export const flightSearch=z.object({...common,kind:z.literal("flights"),origin:airport,destination:airport,returnDate:future.optional(),adults:int(1,6),children:int(0,4).default(0),infants:int(0,4).default(0),cabin:z.enum(["ECONOMY","PREMIUM_ECONOMY","BUSINESS","FIRST"]).default("ECONOMY")}).refine(x=>x.origin!==x.destination&&(!x.returnDate||x.returnDate>=x.date)&&x.infants<=x.adults&&x.adults+x.children+x.infants<=9);
-export const hotelSearch=z.object({...common,kind:z.literal("hotels"),country:code,city:z.string().trim().min(2).max(100),checkout:future,adults:int(1,6),rooms:int(1,3),childrenAges:z.array(int(0,17)).max(4).default([])}).refine(x=>x.checkout>x.date&&x.adults>=x.rooms&&x.adults+x.childrenAges.length<=12);
+export const hotelSearch=z.object({...common,kind:z.literal("hotels"),country:code,city:z.string().trim().min(1).max(100).refine(v=>/\p{L}/u.test(v)),checkout:future,adults:int(1,6),rooms:int(1,3),childrenAges:z.array(int(0,17)).max(4).default([])}).refine(x=>x.checkout>x.date&&x.adults>=x.rooms&&x.adults+x.childrenAges.length<=12);
 export const adventureSearch=z.object({...common,kind:z.literal("adventures"),city:z.string().trim().min(2).max(100),adults:int(1,9)});
 export const searchSchema=z.union([flightSearch,hotelSearch,adventureSearch]);
 export type SearchInput=z.infer<typeof searchSchema>;
