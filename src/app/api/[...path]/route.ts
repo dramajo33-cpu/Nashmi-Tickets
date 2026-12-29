@@ -1,3 +1,4 @@
+import {lookupCalendar,fetchCalendar,recordCalendar} from "@/server/pricing/calendar";
 import {z} from "zod";
 import {searchSchema,checkoutSchema} from "@/server/providers/nuitee/validation";
 import {search} from "@/server/providers/nuitee/search";
@@ -34,7 +35,9 @@ async function dispatch(req:Request,context:{params:Promise<{path:string[]}>}){
   if(path==="airports"&&m==="GET"){await limit("airport:"+owner,35,60);const q=parse(z.string().trim().min(2).max(60),new URL(req.url).searchParams.get("q"));return ok({airports:await airports(q)})}
   if(path==="countries"&&m==="GET"){await limit("countries:"+owner,10,60);return ok({countries:await countries()})}
   if(path==="cities"&&m==="GET"){await limit("cities:"+owner,20,60);const country=parse(z.string().regex(/^[A-Z]{2}$/),new URL(req.url).searchParams.get("country"));return ok({cities:await cities(country)})}
-  if(path==="search"&&m==="POST"){await limit("search:"+owner,8,60);return ok({offers:await search(parse(searchSchema,await input(req)),owner)})}
+  if(path==="calendar-prices"&&m==="POST"){await limit("calendar-lookup:"+owner,30,60);const b=parse(z.object({inputs:z.array(searchSchema).min(1).max(31)}),await input(req));return ok(await lookupCalendar(b.inputs))}
+  if(path==="calendar-price"&&m==="POST"){return ok(await fetchCalendar(parse(searchSchema,await input(req)),owner))}
+  if(path==="search"&&m==="POST"){await limit("search:"+owner,8,60);const query=parse(searchSchema,await input(req));const {offers,markup}=await search(query,owner);try{await recordCalendar(query,offers[0]?.summary.price??null,markup)}catch{/* a cache failure must not block search */}return ok({offers})}
   if(path==="verify"&&m==="POST"){const {offerToken}=parse(z.object({offerToken:z.string().max(20000)}),await input(req));return ok(await verifyOffer(offerToken,owner))}
   if(path==="checkout"&&m==="POST"){await limit("checkout:"+owner,5,300);return ok(await prebook(parse(checkoutSchema,await input(req)),owner))}
   if(path==="payment"&&m==="POST"){const {bookingId}=parse(z.object({bookingId:id}),await input(req));return ok(await paymentSession(bookingId,owner))}

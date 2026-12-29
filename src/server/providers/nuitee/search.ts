@@ -21,8 +21,9 @@ async function token(offerId:string,summary:OfferSummary,input:SearchInput,owner
 export async function readOffer(value:string,owner:string):Promise<StoredOffer>{
  try{const o=await unseal<StoredOffer>(value);if(o.owner!==owner||o.expires<Date.now()||!o.providerOfferId)throw new Error();return o}catch{throw new AppError("OFFER_UNAVAILABLE",409)}
 }
-export async function search(input:SearchInput,owner:string):Promise<Offer[]>{
- const {value:c}=await getSettings(),markup=c.markup;if(!c.currencies.includes(input.currency))throw new AppError("INVALID_INPUT",400);
+type RawOffer={id:string;summary:OfferSummary;expiration?:string};
+async function collect(input:SearchInput,c:Awaited<ReturnType<typeof getSettings>>["value"]):Promise<RawOffer[]>{
+ const markup=c.markup;if(!c.currencies.includes(input.currency))throw new AppError("INVALID_INPUT",400);
  // USD is the confirmed checkout currency. Display conversions use FX, never change the intent.
  if(input.kind==="adventures")throw new AppError("SERVICE_UNAVAILABLE",409);
  if(input.kind==="flights"){
@@ -38,7 +39,7 @@ export async function search(input:SearchInput,owner:string):Promise<Offer[]>{
     if(o.offerId)out.push({id:o.offerId,summary,expiration:o.expiration})
    }catch{/* malformed/incomplete rate not sellable */}}
   }
-  return Promise.all(out.sort((a,b)=>a.summary.price.amount-b.summary.price.amount).slice(0,80).map(o=>token(o.id,o.summary,input,owner,markup,o.expiration)))
+  return out.sort((a,b)=>a.summary.price.amount-b.summary.price.amount).slice(0,80)
  }
  if(!c.hotels)throw new AppError("SERVICE_UNAVAILABLE",409);
  const h=await provider("/data/hotels?"+new URLSearchParams({countryCode:input.country,cityName:input.city,limit:"12"}));
@@ -55,5 +56,13 @@ export async function search(input:SearchInput,owner:string):Promise<Offer[]>{
    out.push({id:room.offerId,summary})
   }catch{/* skip invalid */}}
  }
- return Promise.all(out.sort((a,b)=>a.summary.price.amount-b.summary.price.amount).slice(0,80).map(o=>token(o.id,o.summary,input,owner,markup,o.expiration)))
+ return out.sort((a,b)=>a.summary.price.amount-b.summary.price.amount).slice(0,80)
+}
+
+export async function search(input:SearchInput,owner:string):Promise<{offers:Offer[];markup:number}>{
+ const {value:c}=await getSettings();const offers=await collect(input,c);
+ return {offers:await Promise.all(offers.map(o=>token(o.id,o.summary,input,owner,c.markup,o.expiration))),markup:c.markup}
+}
+export async function lowestCalendarPrice(input:SearchInput,c:Awaited<ReturnType<typeof getSettings>>["value"]):Promise<Money|null>{
+ const offers=await collect(input,c);return offers[0]?.summary.price??null;
 }
