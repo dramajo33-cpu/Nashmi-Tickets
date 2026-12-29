@@ -1,3 +1,4 @@
+import {readFlightFinancials} from "./refund-financials";
 import {quoteCancellation,requestCancellation,reconcileCancellation} from "./cancellation";
 export {hotelRefund} from "./cancellation-model";
 import {randomUUID} from "node:crypto";
@@ -158,6 +159,8 @@ export function normalizeStatus(raw:any,kind:string){
 }
 async function applyProviderResult(b:Row,r:any){
  const status=normalizeStatus(r,b.kind);
+ const summary=b.summary as OfferSummary;
+ const financials=b.kind==="flights"?readFlightFinancials(r,b.currency,summary.financials):undefined;
  const providerId=r?.bookingId??r?.booking?.bookingId??b.providerId;
  const reference=r?.airlineLocators?.[0]?.airlinePnr??r?.booking?.airlineLocators?.[0]?.airlinePnr??r?.hotelConfirmationCode??r?.bookingRef??r?.booking?.bookingRef??b.reference??providerId??null;
  const confirmed=status.status==="CONFIRMED"&&typeof providerId==="string"&&reference;
@@ -170,7 +173,7 @@ async function applyProviderResult(b:Row,r:any){
    details.passengers=passengers.slice(0,30).filter((p:any)=>typeof p?.firstName==="string"&&typeof p?.lastName==="string").map((p:any)=>({firstName:p.firstName.slice(0,120),lastName:p.lastName.slice(0,120)}));
   }
  }
- const [updated]=await db().update(bookings).set({...changes,providerId:typeof providerId==="string"?providerId:b.providerId,reference:typeof reference==="string"?reference:b.reference,paymentSecret:null,...(details?{encryptedDetails:await seal(details)}:{}),updatedAt:new Date()}).where(and(eq(bookings.id,b.id),eq(bookings.status,b.status),eq(bookings.paymentStatus,b.paymentStatus))).returning();
+ const [updated]=await db().update(bookings).set({...changes,...(financials?{summary:{...summary,financials}}:{}),providerId:typeof providerId==="string"?providerId:b.providerId,reference:typeof reference==="string"?reference:b.reference,paymentSecret:null,...(details?{encryptedDetails:await seal(details)}:{}),updatedAt:new Date()}).where(and(eq(bookings.id,b.id),eq(bookings.status,b.status),eq(bookings.paymentStatus,b.paymentStatus))).returning();
  if(!updated){const [current]=await db().select().from(bookings).where(eq(bookings.id,b.id));return publicBooking(current)}
  await event(updated);
  if(updated.paymentStatus==="CONFIRMED"&&details&&["BOOKING_PENDING","CONFIRMED"].includes(updated.status)&&updated.reference){

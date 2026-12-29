@@ -3,10 +3,27 @@ import {useEffect,useState} from "react";
 import {AlertTriangle,CheckCircle2,Clock,ShieldCheck} from "lucide-react";
 import {usePreferences} from "./Preferences";
 import type {CancellationDetails,Quote,Destination} from "@/server/booking/cancellation-model";
+import {refundBalance,type FlightFinancials} from "@/server/booking/refund-financials";
 import type {Money} from "@/server/pricing/money";
 export type CancellationOffer=Quote&{token:string};
 function MoneyText({value}:{value:Money|null|undefined}){const {t,lang}=usePreferences();return value?<b dir="ltr">{new Intl.NumberFormat(lang==="ar"?"ar-JO":"en",{style:"currency",currency:value.currency,currencyDisplay:"code"}).format(value.amount)}</b>:<span>{t("لم يحدده المزود","Not yet reported")}</span>}
 function DestinationText({value}:{value:Destination}){const {t}=usePreferences();return <>{({original_payment:t("وسيلة الدفع الأصلية","Original payment method"),agency_deposit:t("رصيد الوكالة – مراجعة الدعم","Agency balance – support review"),voucher:t("قسيمة سفر","Travel voucher"),bsp_settlement:t("تسوية عبر الوكالة","Agency settlement"),manual:t("معالجة يدوية","Manual processing"),unknown:t("بانتظار تحديد المزود","Awaiting provider determination")})[value]}</>}
+function FinancialAmounts({booked,refund,penalty,financials,final=false}:{booked:Money;refund:Money|null|undefined;penalty:Money|null|undefined;financials?:FlightFinancials;final?:boolean}){
+ const {t}=usePreferences(),balance=refundBalance(booked,refund,penalty,financials);
+ const rows:[string,Money|null|undefined][]=[
+  [t("إجمالي الحجز","Booking total"),booked],
+  [t("المبلغ المقبوض بحسب المزود","Payment captured as reported by provider"),balance.captured],
+  ...(financials?.baggage?[[t("الأمتعة ضمن سعر الحجز","Baggage included in booking price"),financials.baggage] as [string,Money]]:[]),
+  [final?t("رسوم الإلغاء المبلغ عنها","Reported cancellation fees"):t("رسوم الإلغاء المقدرة","Estimated cancellation fees"),penalty],
+  ...(balance.difference?[[balance.captured?t("فرق المبلغ المقبوض عن الاسترداد","Difference between captured payment and refund"):t("فرق إجمالي الحجز عن الاسترداد","Difference between booking total and refund"),balance.difference] as [string,Money]]:[]),
+  ...(balance.unallocated?[[t("فرق غير مفصل في بيانات المزود","Difference not itemized by provider"),balance.unallocated] as [string,Money]]:[])
+ ];
+ return <><dl className="cancel-amounts">{rows.map(([label,value])=><div key={label}><dt>{label}</dt><dd><MoneyText value={value}/></dd></div>)}<div className="cancel-total"><dt>{final?t("مبلغ الاسترداد المبلغ عنه","Reported refund amount"):t("الاسترداد المحتمل","Potential refund")}</dt><dd><MoneyText value={refund}/></dd></div></dl>
+ {Boolean(balance.bookingDifference?.amount)&&<p className="cancel-warning">{t("يوجد فرق بين إجمالي الحجز والمبلغ المقبوض المسجل لدى المزود","The booking total differs from the captured payment reported by the provider")}: <MoneyText value={balance.bookingDifference}/>. {t("لا يمثل هذا الفرق رسوم إلغاء مؤكدة.","This is not a confirmed cancellation fee.")}</p>}
+ {balance.unallocated&&<p>{t("الفرق غير المفصل ليس رسمًا إضافيًا مؤكدًا. لا تُعد تكلفة الأمتعة وحدها دليلًا على عدم قابليتها للاسترداد.","The unitemized difference is not a confirmed extra fee. Baggage cost alone does not establish whether it is refundable.")}</p>}
+ {balance.inconsistent&&<p className="cancel-warning" role="alert">{t("مبالغ المزود لا تتطابق حسابيًا وتحتاج إلى مراجعة.","Provider amounts do not reconcile and require review.")}</p>}
+ {!balance.captured&&<p>{t("لم يورد المزود مبلغ القبض بشكل مستقل. المقارنة مبنية على إجمالي الحجز.","The provider has not independently reported the captured amount. This comparison uses the booking total.")}</p>}</>
+}
 export function CancellationReview({quote,busy,close,refresh,confirm,changed=false}:{quote:CancellationOffer;busy:boolean;close:()=>void;refresh:()=>void;confirm:()=>void;changed?:boolean}){
  const {t}=usePreferences(),[consent,setConsent]=useState(false),[now,setNow]=useState(Date.now());
  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer)},[]);
@@ -16,7 +33,7 @@ export function CancellationReview({quote,busy,close,refresh,confirm,changed=fal
  <div className="cancel-title"><ShieldCheck size={25}/><h3>{t("مراجعة الإلغاء والاسترداد","Review cancellation & refund")}</h3></div>
  {changed&&<p className="cancel-warning" role="alert">{t("حدّث المزود شروط الإلغاء. راجع المبلغ الجديد وأكد من جديد.","The provider updated the terms. Review the new amount and confirm again.")}</p>}
  <div className={"cancel-eligibility "+quote.eligibility}><b>{label}</b><span>{quote.eligibility==="full"?t("استرداد المبلغ وفق شروط المزود.","Refund according to provider conditions."):quote.eligibility==="partial"?t("يُخصم مبلغ وفق رسوم الإلغاء والشروط.","Cancellation fees and conditions reduce your refund."):t("لن تسترد مبلغًا وفق العرض الحالي.","No refund under the current quote.")}</span></div>
- <dl className="cancel-amounts"><div><dt>{t("المبلغ المدفوع","Paid amount")}</dt><dd><MoneyText value={quote.paid}/></dd></div><div><dt>{t("رسوم الإلغاء المقدرة","Estimated cancellation fees")}</dt><dd><MoneyText value={quote.penalty}/></dd></div><div className="cancel-total"><dt>{t("الاسترداد المحتمل","Potential refund")}</dt><dd><MoneyText value={quote.refund}/></dd></div></dl>
+ <FinancialAmounts booked={quote.paid} refund={quote.refund} penalty={quote.penalty} financials={quote.financials}/>
  <p>{t("طريقة الاسترداد المتوقعة","Expected refund destination")}: <DestinationText value={quote.destination}/></p>
  <p className="cancel-warning"><AlertTriangle size={18}/>{t("هذه قيمة محتملة وليست ضمانًا. قد يختلف المبلغ النهائي وفق شروط المزود. لا يمكن التراجع عن طلب الإلغاء بعد إرساله.","This is a potential amount, not a guarantee. Final provider terms may change it. Cancellation cannot be undone after submission.")}</p>
  <p className="cancel-expiry"><Clock size={17}/>{remaining?t("العرض صالح لمدة","Quote valid for")+" "+Math.floor(remaining/60)+":"+String(remaining%60).padStart(2,"0"):t("انتهت صلاحية العرض. حدّث الشروط.","Quote expired. Refresh the terms.")}</p>
@@ -33,7 +50,7 @@ export function CancellationProgress({details,status,paymentStatus,admin=false}:
  const late=admin&&!issued&&!none&&age>(cancelled?7:1)*86400000;
  return <section className="cancel-progress"><h3>{t("متابعة الإلغاء والاسترداد","Cancellation & refund tracking")}</h3><ol>{steps.map((s,i)=><li className={s.done?"complete":""} key={i}>{s.done?<CheckCircle2 size={21}/>:<Clock size={21}/>}<div><b>{s.title}</b>{s.date&&<small>{stamp(s.date)}</small>}</div></li>)}</ol>
  {details?.quote&&<p>{t("الاسترداد المحتمل عند الطلب","Estimated refund at request")}: <MoneyText value={details.quote.refund}/></p>}
- {cancelled&&<dl className="cancel-amounts"><div><dt>{t("رسوم الإلغاء المبلغ عنها","Reported cancellation fees")}</dt><dd><MoneyText value={details?.final?.penalty}/></dd></div><div className="cancel-total"><dt>{t("مبلغ الاسترداد المبلغ عنه","Reported refund amount")}</dt><dd><MoneyText value={details?.final?.refund}/></dd></div></dl>}
+ {cancelled&&(details?.quote?<FinancialAmounts booked={details.quote.paid} refund={details.final?.refund} penalty={details.final?.penalty} financials={details.financials??details.quote.financials} final/>:<dl className="cancel-amounts"><div><dt>{t("رسوم الإلغاء المبلغ عنها","Reported cancellation fees")}</dt><dd><MoneyText value={details?.final?.penalty}/></dd></div><div className="cancel-total"><dt>{t("مبلغ الاسترداد المبلغ عنه","Reported refund amount")}</dt><dd><MoneyText value={details?.final?.refund}/></dd></div></dl>)}
  {details?.final&&<p>{t("وجهة الاسترداد","Refund destination")}: <DestinationText value={details.final.destination}/></p>}
  {!cancelled?<p>{t("ننتظر تأكيد المزود. لا ترسل طلب إلغاء آخر.","Awaiting provider confirmation. Do not submit another cancellation.")}</p>:issued?<p>{t("أكد المزود إصدار الاسترداد. قد يتأخر ظهوره في حسابك.","The provider confirmed refund issuance. It may take additional time to appear in your account.")}</p>:none?<p>{t("أكد المزود عدم وجود مبلغ مسترد.","The provider reported no refundable amount.")}</p>:<p>{t("لم يثبت إصدار الاسترداد بعد. تتم متابعة الحالة تلقائيًا.","Refund issuance has not yet been verified. Status is checked automatically.")}</p>}
  {details?.checkedAt&&<small>{t("آخر تحقق","Last checked")}: {stamp(details.checkedAt)}</small>}{late&&<p className="cancel-warning">{t("متأخر – يحتاج متابعة الدعم","Overdue – support follow-up required")}</p>}

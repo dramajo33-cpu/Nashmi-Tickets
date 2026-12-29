@@ -1,3 +1,5 @@
+import {readFlightFinancials} from "./refund-financials";
+import type {OfferSummary} from "../providers/nuitee/types";
 import {randomUUID} from "node:crypto";
 import {and,eq,or,isNull,lte,inArray,notInArray,sql,asc} from "drizzle-orm";
 import {db} from "@/database/db";
@@ -16,7 +18,13 @@ const data=(r:any)=>Array.isArray(r.data)?r.data[0]:r.data;
 const eligible=(b:Row)=>b.status==="CONFIRMED"&&b.paymentStatus==="CONFIRMED"&&!!b.providerId;
 async function readQuote(b:Row):Promise<Quote>{
  let quote:Quote|null;
- if(b.kind==="flights")quote=flightQuote((await provider(path(b)+"/cancellations")).data,paid(b));
+ if(b.kind==="flights"){
+  const stored=(b.summary as OfferSummary).financials;
+  // Read the latest captured-payment evidence; never infer it from the booking total.
+  const booking=await provider(path(b)).then(data).catch(()=>null);
+  const financials=readFlightFinancials(booking,b.currency,stored);
+  quote=flightQuote((await provider(path(b)+"/cancellations")).data,paid(b),Date.now(),financials);
+ }
  else{
   const r=data(await provider(path(b),undefined,{bookingHost:true})),rooms=r?.bookedRooms??r?.rooms??[];
   const p=Array.isArray(rooms)&&rooms.length?rooms.map((x:any)=>{const p=x.cancellationPolicies??x.rate?.cancellationPolicies;return {tag:p?.refundableTag,rules:Array.isArray(p?.cancelPolicyInfos)?p.cancelPolicyInfos.map((r:any)=>({cancelTime:r.cancelTime,amount:r.amount??r.penaltyAmount,currency:r.currency})):[]}}):[];
@@ -37,7 +45,8 @@ async function current(id:string){const [b]=await db().select().from(bookings).w
 async function notify(b:Row){try{await notifyCancellation(b)}catch{/* notification cannot reverse financial state */}}
 async function saveOutcome(b:Row,raw:any){
  const old=b.cancellationDetails??{...initialDetails(null),confirmedAt:b.status==="CANCELLED"?b.updatedAt.toISOString():null};
- const result=cancellationOutcome(raw,paid(b),old,b.kind);
+ const stored=(b.summary as OfferSummary).financials;
+ const result=cancellationOutcome(raw,paid(b),{...old,financials:old.financials??old.quote?.financials??stored},b.kind);
  const paymentStatus=result.paymentStatus??b.paymentStatus;
  const next=result.status==="CANCEL_PENDING"?120000:30*60000;
  const [updated]=await db().update(bookings).set({status:result.status,paymentStatus,cancellationDetails:result.details,refund:result.details.final?.refund?String(result.details.final.refund.amount):null,refundCurrency:result.details.final?.refund?.currency??null,cancellationCheckAt:new Date(Date.now()+next),updatedAt:new Date()}).where(and(eq(bookings.id,b.id),eq(bookings.status,b.status),eq(bookings.paymentStatus,b.paymentStatus),b.cancellationCheckAt?eq(bookings.cancellationCheckAt,b.cancellationCheckAt):isNull(bookings.cancellationCheckAt))).returning();

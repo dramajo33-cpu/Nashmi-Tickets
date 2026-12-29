@@ -1,3 +1,4 @@
+import {readFlightFinancials,refundBalance} from "../src/server/booking/refund-financials";
 import {describe,it,expect,vi,beforeAll,afterAll} from "vitest";
 import {PGlite} from "@electric-sql/pglite";
 import {drizzle} from "drizzle-orm/pglite";
@@ -29,7 +30,39 @@ beforeAll(async()=>{client=new PGlite();await client.exec(readFileSync("migratio
 afterAll(async()=>{await client.close()});
 async function booking(){const id=randomUUID();const [b]=await mock.db.insert(schema.bookings).values({id,owner:id,emailHash:id,offerKey:id,kind:"flights",status:"CONFIRMED",paymentStatus:"CONFIRMED",price:"100",currency:"JOD",markup:"0",providerId:id,summary:{}}).returning();return b}
 describe("atomic cancellation workflow",()=>{
- it("a changed quote needs new consent and never cancels",async()=>{mock.provider.mockReset();mock.provider.mockResolvedValueOnce({data:[quote()]}).mockResolvedValueOnce({data:[quote(70,30)]});const b=await booking(),q=await quoteCancellation(b),r=await requestCancellation(b,q.token);expect(r.quoteChanged).toBe(true);expect(mock.provider).toHaveBeenCalledTimes(2);expect(mock.provider.mock.calls.every(c=>!c[2]?.method)).toBe(true)});
+ it("a changed quote needs new consent and never cancels",async()=>{mock.provider.mockReset();let calls=0;mock.provider.mockImplementation(async(path:string)=>path.endsWith("/cancellations")?{data:[++calls===1?quote():quote(70,30)]}:{data:{booking:{paymentStatus:"completed",payment:{amount:100,currency:"JOD"}}}});const b=await booking(),q=await quoteCancellation(b),r=await requestCancellation(b,q.token);expect(r.quoteChanged).toBe(true);expect(mock.provider.mock.calls.filter(c=>c[0].endsWith("/cancellations"))).toHaveLength(2);expect(mock.provider.mock.calls.every(c=>!c[2]?.method)).toBe(true)});
  it("concurrent confirmation calls provider cancellation only once",async()=>{mock.provider.mockReset();mock.provider.mockImplementation(async(_path,_body,opts)=>opts?.method==="POST"?{data:{status:"CANCELLED",refund_amount:80,cancellation_fee:20,currency:"JOD",destination:"original_payment"}}:{data:[quote()]});const b=await booking(),q=await quoteCancellation(b);await Promise.all([requestCancellation(b,q.token),requestCancellation(b,q.token)]);expect(mock.provider.mock.calls.filter(c=>c[2]?.method==="POST")).toHaveLength(1);const [row]=await client.query<any>("SELECT status,payment_status,refund FROM bookings WHERE id=$1",[b.id]).then(x=>x.rows);expect(row.status).toBe("CANCELLED");expect(row.payment_status).toBe("REFUND_PENDING")});
  it("ambiguous response never retries POST",async()=>{mock.provider.mockReset();mock.provider.mockImplementation(async(_path,_body,opts)=>{if(opts?.method==="POST")throw Error("timeout");return {data:[quote()]}});const b=await booking(),q=await quoteCancellation(b);const result=await requestCancellation(b,q.token);expect(result.booking?.status).toBe("CANCEL_PENDING");await requestCancellation(result.booking!,q.token);expect(mock.provider.mock.calls.filter(c=>c[2]?.method==="POST")).toHaveLength(1);await client.query("UPDATE bookings SET cancellation_check_at=now()-interval '1 second' WHERE id=$1",[b.id]);mock.provider.mockResolvedValue({data:{booking:{status:"CANCELLED",cancellation:{refund_amount:80,cancellation_fee:20,currency:"JOD",destination:"original_payment"}}}});const r=await reconcileCancellation(result.booking!);expect(r.paymentStatus).toBe("REFUND_PENDING")});
+});
+
+describe("supplier financial reconciliation",()=>{
+ const price={amount:176.10,currency:"USD"};
+ const raw={booking:{status:"CANCELLED",paymentStatus:"completed",payment:{amount:167.08,currency:"USD"},pricing:{currency:"USD",totalAmount:176.10,baggageAmount:38.09},cancellation:{refund_amount:16.12,cancellation_fee:112.88,currency:"USD",destination:"original_payment"}}};
+ it("explains the observed sandbox difference without inventing a fee",()=>{
+  const f=readFlightFinancials(raw,"USD")!;
+  expect(f).toEqual({captured:{amount:167.08,currency:"USD"},baggage:{amount:38.09,currency:"USD"},total:price});
+  const result=cancellationOutcome(raw,price,initialDetails(null),"flights");
+  expect(result.paymentStatus).toBe("REFUND_PENDING");
+  expect(result.details.financials).toEqual(f);
+  expect(result.details.refundIssuedAt).toBeNull();
+  const b=refundBalance(price,result.details.final?.refund,result.details.final?.penalty,f);
+  expect(b.bookingDifference?.amount).toBe(9.02);expect(b.difference?.amount).toBe(150.96);expect(b.unallocated?.amount).toBe(38.08);expect(b.inconsistent).toBe(false);
+ });
+ it("does not substitute booking price for capture, or accept pending, negative or mismatched amounts",()=>{
+  expect(readFlightFinancials({paymentStatus:"pending",payment:{amount:10,currency:"USD"}},"USD")).toBeUndefined();
+  expect(readFlightFinancials({paymentStatus:"completed",payment:{amount:10,currency:"JOD"}},"USD")).toBeUndefined();
+  expect(readFlightFinancials({paymentStatus:"completed",payment:{amount:-1,currency:"USD"}},"USD")).toBeUndefined();
+  const b=refundBalance(price,{amount:16.12,currency:"USD"},{amount:112.88,currency:"USD"});
+  expect(b.captured).toBeNull();expect(b.unallocated?.amount).toBe(47.10);
+ });
+ it("reconsents when provider capture changes",()=>{
+  const a=flightQuote([quote()],paid,Date.now(),{captured:paid})!;
+  const b=flightQuote([quote()],paid,Date.now(),{captured:{amount:99,currency:"JOD"}})!;
+  expect(sameQuote(a,b)).toBe(false);
+ });
+ it("flags amounts that fail reconciliation and never claims money issued",()=>{
+  const x={...raw.booking,cancellation:{...raw.booking.cancellation,refund_amount:100}};
+  const r=cancellationOutcome({booking:x},price,initialDetails(null),"flights");
+  expect(r.paymentStatus).toBe("REFUND_REVIEW");expect(r.details.refundIssuedAt).toBeNull();
+ });
 });
