@@ -39,3 +39,35 @@ export function validateSelections(state:ExtraState,selected:Selection[]){
 }
 export function publicExtras(state:ExtraState):ExtrasView{return {...state,options:state.options.map(({serviceId,...rest})=>rest)}}
 export function sameSelections(a:Selection[],b:Selection[]){const str=(items:Selection[])=>items.map(x=>x.key+":"+x.passengerIndex+":"+x.quantity).sort().join(",");return str(a)===str(b)}
+
+
+// Nuitee may replace the service ID and display name after repricing. Preserve identity
+// only when a single equivalent bag exists on the same segment and passenger type.
+export function bagIdentity(x:Pick<BagOption,"bagType"|"weight"|"segmentKey"|"passengerType"|"name">){
+ return JSON.stringify([x.bagType.trim().toLowerCase(),x.weight??null,x.segmentKey??null,x.passengerType,x.weight==null?x.name.trim().toLowerCase():""])
+}
+export function reconcileCatalog(previous:BagOption[],fresh:BagOption[],selected:Selection[]){
+ const used=new Set<string>();
+ const mapped=fresh.map(x=>{const old=previous.find(y=>y.serviceId===x.serviceId);if(old&&!used.has(old.key)){used.add(old.key);return {...x,key:old.key}}return {...x}});
+ // A refresh sometimes returns the original option alongside its duplicate with
+ // another ID. Collapse an identical new row only when an original key is known
+ // and the price, quantity limit, segment and passenger scope are identical.
+ const duplicate=(a:BagOption,b:BagOption)=>bagIdentity(a)===bagIdentity(b)&&a.price.amount===b.price.amount&&a.price.currency===b.price.currency&&a.maxQuantity===b.maxQuantity;
+ const options=mapped.filter((x,i)=>{
+  if(used.has(x.key))return true;
+  if(mapped.some(y=>used.has(y.key)&&duplicate(x,y)))return false;
+  const old=previous.filter(y=>bagIdentity(y)===bagIdentity(x));
+  // If all refreshed IDs changed, collapse exact duplicates only for a formerly
+  // unique option. Never collapse previously distinct products.
+  return old.length!==1||!mapped.slice(0,i).some(y=>duplicate(x,y));
+ });
+ for(const x of options){
+  if(used.has(x.key))continue;
+  const matches=previous.filter(y=>!used.has(y.key)&&bagIdentity(y)===bagIdentity(x));
+  const peers=options.filter(y=>!used.has(y.key)&&bagIdentity(y)===bagIdentity(x));
+  if(matches.length===1&&peers.length===1){x.key=matches[0].key;used.add(x.key)}
+ }
+ // Keep an attached service removable if the provider stops offering it.
+ for(const x of previous)if(selected.some(y=>y.key===x.key)&&!options.some(y=>y.key===x.key))options.push(x);
+ return options;
+}

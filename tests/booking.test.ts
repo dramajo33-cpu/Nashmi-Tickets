@@ -20,4 +20,17 @@ describe("booking state and protection",()=>{
   expect((await db.query(claim,[id])).rows).toHaveLength(1);
   expect((await db.query(claim,[id])).rows).toHaveLength(0);
  });
+ it("allows reopening before the payment secret is exposed, never after",async()=>{
+  const id=randomUUID();
+  await db.query("INSERT INTO bookings(id,owner,email_hash,offer_key,kind,status,payment_status,price,currency,markup,summary) VALUES ($1,'session','mail','edit-offer','flights','PAYMENT_PENDING','READY',100,'USD',7,'{}')",[id]);
+  const reopen="UPDATE bookings SET status='EXTRAS_PENDING',payment_status='NONE' WHERE id=$1 AND status='PAYMENT_PENDING' AND payment_status='READY' RETURNING id";
+  const issue="UPDATE bookings SET payment_status='AWAITING_CUSTOMER' WHERE id=$1 AND status='PAYMENT_PENDING' AND payment_status='READY' RETURNING id";
+  expect((await db.query(reopen,[id])).rows).toHaveLength(1);
+  expect((await db.query(issue,[id])).rows).toHaveLength(0);
+  await db.query("UPDATE bookings SET status='PAYMENT_PENDING',payment_status='READY' WHERE id=$1",[id]);
+  expect((await db.query(issue,[id])).rows).toHaveLength(1);
+  expect((await db.query(reopen,[id])).rows).toHaveLength(0);
+ });
+
 });
+

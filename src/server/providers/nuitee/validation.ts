@@ -13,7 +13,8 @@ export const searchSchema=z.union([flightSearch,hotelSearch,adventureSearch]);
 export type SearchInput=z.infer<typeof searchSchema>;
 const name=z.string().trim().min(1).max(80).regex(/^[\p{L}\p{M} .'-]+$/u);
 export const contactSchema=z.object({firstName:name,lastName:name,email:z.string().trim().email().max(254).transform(v=>v.toLowerCase()),phoneCountryCode:z.string().regex(/^\+\d{1,4}$/),phoneNumber:z.string().regex(/^\d{6,15}$/)});
-export const passengerSchema=z.object({firstName:name,lastName:name,passengerType:int(0,2),birthday:date.refine(d=>d<new Date().toISOString().slice(0,10)),gender:z.enum(["M","F"]),nationality:code,documentType:z.literal("passport"),documentNumber:z.string().regex(/^[A-Z0-9]{4,24}$/),documentExpiry:future,documentIssueCountry:code});
+export const passengerSchema=z.object({firstName:name,lastName:name,passengerType:int(0,2),birthday:date.refine(d=>d<new Date().toISOString().slice(0,10)),gender:z.enum(["M","F"]),nationality:code,documentType:z.literal("passport").optional(),documentNumber:z.string().regex(/^[A-Z0-9]{4,24}$/).optional(),documentExpiry:future.optional(),documentIssueCountry:code.optional()}).refine(p=>{const fields=[p.documentType,p.documentNumber,p.documentExpiry,p.documentIssueCountry];return fields.every(Boolean)||fields.every(x=>x===undefined)});
 export const guestSchema=z.object({firstName:name,lastName:name,occupancyNumber:int(1,3)});
 export const checkoutSchema=z.object({offerToken:z.string().min(10).max(20000),contact:contactSchema,passengers:z.array(passengerSchema).max(9).default([]),guests:z.array(guestSchema).max(12).default([]),accepted:z.literal(true),language:z.enum(["ar","en"]).default("ar")});
 export type CheckoutInput=z.infer<typeof checkoutSchema>;
+

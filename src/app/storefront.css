@@ -178,3 +178,21 @@ html[data-theme=dark] .nt-storefront .warning{background:#3a3120;color:#ffe3a2}
 .itinerary-summary{display:grid;gap:10px;padding:14px;border-radius:12px;background:var(--soft);border:1px solid var(--line);margin-bottom:14px}.itinerary-summary>strong{font-size:20px;color:var(--ink)}.itinerary-summary>div{display:flex;flex-wrap:wrap;gap:8px}.itinerary-summary span{display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:13px;font-weight:700;color:var(--green)}
 .itinerary-timeline{position:relative;display:grid;gap:0}.timeline-segment{position:relative;display:grid;gap:10px;padding-inline-start:8px}.timeline-segment:not(:last-child){padding-bottom:16px}.timeline-point{position:relative;display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:11px;min-height:58px}.timeline-point::before{content:"";position:absolute;inset-inline-start:20px;top:48px;bottom:-22px;border-inline-start:2px dashed var(--line)}.timeline-segment:last-child .timeline-point:last-child::before{display:none}.timeline-icon{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--green);color:white;z-index:1}.timeline-icon.arrival{background:var(--surface);color:var(--green);border:2px solid var(--green)}.timeline-place{display:grid;gap:2px;min-width:0}.timeline-place b{font-size:16px;color:var(--ink);overflow-wrap:anywhere}.timeline-place span{font-size:12px;font-weight:800;color:var(--muted);letter-spacing:.6px}.timeline-place small{font-size:12px;color:var(--muted)}.timeline-time{font-size:27px;line-height:1;color:var(--ink);font-variant-numeric:tabular-nums}.timeline-flight{margin-inline-start:53px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--line);font-size:13px;color:var(--muted)}.timeline-flight svg{color:var(--green)}.timeline-flight strong{color:var(--ink)}.timeline-flight small{margin-inline-start:auto;display:inline-flex;align-items:center;gap:5px;font-weight:700;color:var(--green)}.layover-card{display:flex;align-items:center;gap:10px;margin:4px 0 8px;padding:13px 14px;border-radius:11px;background:#fff4d6;border:1px solid #e7bd62;color:#7a5200;font-size:14px;line-height:1.6}[data-theme="dark"] .layover-card{background:#3a2d10;border-color:#8a6a25;color:#ffd98a}.layover-card svg{flex-shrink:0}
 @media(max-width:500px){.itinerary-summary>strong{font-size:18px}.timeline-point{grid-template-columns:38px minmax(0,1fr) auto;gap:9px}.timeline-icon{width:38px;height:38px}.timeline-point::before{inset-inline-start:18px}.timeline-time{font-size:23px}.timeline-place b{font-size:15px}.timeline-flight{margin-inline-start:47px}.timeline-flight small{margin-inline-start:0;width:100%}}
+
+
+/* Checkout: keep input state mounted without showing it on other steps. */
+.checkout-fields[hidden]{display:none!important}
+.checkout-fields .full-field{grid-column:1/-1}
+.checkout-fields .consent a{color:var(--green);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.checkout-fields .consent{align-items:flex-start}
+.checkout-fields .consent input{margin-top:5px;flex-shrink:0}
+.payment-section .payment-target .lp-submit-button{
+ display:flex!important;align-items:center;justify-content:center;width:100%!important;
+ min-height:51px;padding:13px 20px!important;margin-top:16px!important;
+ background:#146b43!important;color:#fff!important;border:1px solid #146b43!important;
+ border-radius:10px!important;font-weight:800!important;font-size:16px!important;cursor:pointer
+}
+.payment-section .payment-target .lp-submit-button:disabled{opacity:.55;cursor:not-allowed}
+.payment-section .lp-submit-button:focus-visible{outline:3px solid #409f72;outline-offset:3px}
+
+.payment-target{min-height:10px;margin-top:12px}
