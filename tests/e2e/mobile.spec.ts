@@ -13,6 +13,7 @@ test("protected site, Arabic first, English and selectable currencies, live serv
  await page.locator(".nt-date-trigger").first().click();
  await expect(page.getByRole("dialog")).toBeVisible();
  await expect(page.locator(".nt-calendar-days button").first()).toBeVisible();
+ await expect(page.getByRole("button",{name:"عرض أسعار الشهر",exact:true})).toHaveCount(0);
  await page.getByRole("button",{name:"إغلاق",exact:true}).click();
  await page.getByRole("button",{name:"English",exact:true}).click();
  await expect(page.getByRole("heading",{level:1})).toContainText("Jordan");

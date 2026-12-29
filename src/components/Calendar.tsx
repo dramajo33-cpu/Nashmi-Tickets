@@ -6,6 +6,7 @@ import type {Money} from "@/server/pricing/money";
 import type {SearchInput} from "@/server/providers/nuitee/validation";
 import type {CalendarQuote} from "@/server/pricing/calendar";
 import {api} from "./api";
+import {loadCalendarMonth,type CalendarLookup} from "./calendar-loader";
 
 export type DateMode="start"|"end";
 export const addDays=(d:string,n:number)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
@@ -17,9 +18,9 @@ export function calendarInput(input:SearchInput,mode:DateMode,day:string):Search
 }
 export function CalendarFields({start,end,min,onChange,hasEnd,hotel,input,route,description,selectedPrice}:{start:string;end:string;min:string;onChange:(start:string,end:string)=>void;hasEnd:boolean;hotel:boolean;input:SearchInput|null;route:string;description:string;selectedPrice?:Money}){
  const {t,format,display,lang,currency}=usePreferences();
- const [mode,setMode]=useState<DateMode|null>(null),[month,setMonth]=useState(start.slice(0,7)),[quotes,setQuotes]=useState<Record<string,CalendarQuote>>({}),[canLoad,setCanLoad]=useState(false),[loading,setLoading]=useState(false),[message,setMessage]=useState(""),[lookupBusy,setLookupBusy]=useState(false);
+ const [mode,setMode]=useState<DateMode|null>(null),[month,setMonth]=useState(start.slice(0,7)),[quotes,setQuotes]=useState<Record<string,CalendarQuote>>({}),[loading,setLoading]=useState(false),[message,setMessage]=useState("");
  const [chosen,setChosen]=useState<{key:string;price:Money}|null>(null);
- const generation=useRef(0),closeRef=useRef<HTMLButtonElement>(null),lastTrigger=useRef<HTMLElement|null>(null);
+ const activeRequest=useRef<AbortController|null>(null),closeRef=useRef<HTMLButtonElement>(null),lastTrigger=useRef<HTMLElement|null>(null);
  const startLabel=hotel?t("تاريخ الوصول","Check-in"):t("تاريخ الذهاب","Departure date"),endLabel=hotel?t("تاريخ المغادرة","Check-out"):t("تاريخ العودة","Return date");
  const minDate=mode==="end"?addDays(start,hotel?1:0):min;
  const maxDate=addDays(min,(hotel?330:320)-(mode==="start"&&hasEnd?Math.max(0,nightsBetween(start,end)):0));
@@ -37,23 +38,31 @@ export function CalendarFields({start,end,min,onChange,hasEnd,hotel,input,route,
  function dateText(d:string){return new Intl.DateTimeFormat(lang==="ar"?"ar-EG":"en-GB",{weekday:"long",day:"numeric",month:"long",timeZone:"UTC",numberingSystem:"latn"}).format(new Date(d+"T12:00Z"))}
  function shortPrice(p:Money){const m=display(p);return new Intl.NumberFormat(lang==="ar"?"ar-JO":"en",{style:"currency",currency:m.currency,currencyDisplay:"narrowSymbol",maximumFractionDigits:0,minimumFractionDigits:0,numberingSystem:"latn"}).format(m.amount)}
  function open(m:DateMode){lastTrigger.current=document.activeElement as HTMLElement;setMode(m);setMonth((m==="start"?start:end).slice(0,7))}
- function close(){generation.current++;setMode(null);setLoading(false);lastTrigger.current?.focus()}
+ function close(){activeRequest.current?.abort();setMode(null);setLoading(false);lastTrigger.current?.focus()}
  useEffect(()=>{if(!mode)return;const old=document.body.style.overflow;document.body.style.overflow="hidden";closeRef.current?.focus();const esc=(e:KeyboardEvent)=>{if(e.key==="Escape"){close();return}if(e.key==="Tab"){const list=Array.from(document.querySelectorAll<HTMLButtonElement>(".nt-calendar-dialog button:not(:disabled)"));if(!list.length)return;const first=list[0],last=list[list.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}};document.addEventListener("keydown",esc);return()=>{document.body.style.overflow=old;document.removeEventListener("keydown",esc)}},[!!mode]);
  useEffect(()=>{
-  const g=++generation.current;setQuotes({});setCanLoad(false);setLoading(false);setMessage("");setLookupBusy(false);
+  setQuotes({});setLoading(false);setMessage("");
   if(!mode||!stableInputs.length)return;
-  setLookupBusy(true);
-  api<{quotes:CalendarQuote[];canLoad:boolean}>("calendar-prices",{inputs:stableInputs}).then(r=>{if(generation.current!==g)return;setQuotes(Object.fromEntries(stableInputs.map((q,i)=>[mode==="start"?q.date:q.kind==="flights"?q.returnDate:q.kind==="hotels"?q.checkout:q.date,r.quotes[i]])));setCanLoad(r.canLoad);const selectedIndex=stableInputs.findIndex(q=>fareKey(q)===fareKey(input));const p=r.quotes[selectedIndex]?.price;if(p)setChosen({key:fareKey(input),price:p})}).catch(()=>{if(generation.current===g)setMessage(t("تعذر تحميل أسعار التقويم. أعد فتح التقويم.","Could not load calendar prices. Reopen the calendar."))}).finally(()=>{if(generation.current===g)setLookupBusy(false)});
-  return()=>{generation.current++};
+  const controller=new AbortController();activeRequest.current=controller;
+  const entries=stableInputs.map((q,i)=>({day:validDates[i],input:q}));
+  setLoading(true);
+  // A short delay avoids starting provider searches for months skipped through quickly.
+  const timer=setTimeout(async()=>{
+   const result=await loadCalendarMonth({
+    entries,selected:mode==="start"?start:end,signal:controller.signal,
+    lookup:inputs=>api<CalendarLookup>("calendar-prices",{inputs},controller.signal),
+    fetchDay:q=>api<CalendarQuote>("calendar-price",q,controller.signal),
+    onQuote:(entry,quote)=>{setQuotes(old=>({...old,[entry.day]:quote}));if(quote.price&&fareKey(entry.input)===fareKey(input))setChosen({key:fareKey(input),price:quote.price})}
+   });
+   if(controller.signal.aborted)return;
+   setLoading(false);
+   if(result==="limited")setMessage(t("بعض الأسعار غير متاحة مؤقتًا بسبب حد الطلبات.","Some prices are temporarily unavailable due to request limits."));
+   else if(result==="partial")setMessage(t("تعذر جلب بعض الأسعار الآن.","Some prices could not be retrieved right now."));
+  },200);
+  return()=>{clearTimeout(timer);controller.abort();if(activeRequest.current===controller)activeRequest.current=null};
  },[context]);
  const available=Object.entries(quotes).filter(([d,q])=>q.price&&validDates.includes(d)).map(([,q])=>q.price!.amount);
  const cheapest=available.length?Math.min(...available):Infinity;
- async function loadMonth(){
-  if(!input||!mode||loading||!canLoad)return;const g=generation.current;setLoading(true);setMessage("");
-  const pending=validDates.filter(d=>!quotes[d]||["MISSING","ERROR","LOADING"].includes(quotes[d].status));let cursor=0,stopped=false,failed=0;
-  async function worker(){while(!stopped&&generation.current===g&&cursor<pending.length){const d=pending[cursor++];setQuotes(q=>({...q,[d]:{status:"LOADING"}}));try{const result=await api<CalendarQuote>("calendar-price",calendarInput(input!,mode!,d));if(generation.current===g){setQuotes(q=>({...q,[d]:result}));if(result.price&&d===(mode==="start"?start:end))setChosen({key:fareKey(input),price:result.price})}}catch(e){if(generation.current!==g)return;setQuotes(q=>({...q,[d]:{status:"ERROR"}}));failed++;if((e as Error).message==="RATE_LIMIT"||failed>=3)stopped=true}}}
-  await Promise.all([worker(),worker()]);if(generation.current===g){setLoading(false);if(failed)setMessage(t("بعض الأسعار غير متاحة الآن. يمكنك إعادة المحاولة لاحقًا.","Some prices are unavailable right now. Try again later."))}
- }
  function move(n:number){setMonth(new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+n,1)).toISOString().slice(0,7))}
  function select(d:string){if(mode&&input&&quotes[d]?.price)setChosen({key:fareKey(calendarInput(input,mode,d)),price:quotes[d].price!});if(mode==="start"){const duration=Math.max(hotel?1:0,nightsBetween(start,end));onChange(d,hasEnd?addDays(d,duration):end);if(hasEnd){setMode("end");setMonth(addDays(d,duration).slice(0,7))}else close()}else{onChange(start,d);close()}}
  const duration=Math.max(0,nightsBetween(start,end));
@@ -68,9 +77,9 @@ export function CalendarFields({start,end,min,onChange,hasEnd,hotel,input,route,
    <div className="nt-calendar-explanation"><p><span className="nt-cheap-legend">{t("الأرخص","Lowest")}</span> {t("السعر الإجمالي الأقل للعروض المتاحة في ذلك اليوم، حسب اختيارك الحالي.","Lowest available total for each day, based on your current selection.")}</p><p>{t("الأسعار المتاحة مؤقتة وتُراجع عند البحث.","Available prices may change and are checked when you search.")}</p></div>
    <div className="nt-calendar-nav"><button type="button" disabled={month<=minDate.slice(0,7)} onClick={()=>move(-1)}><ChevronRight className="nt-prev" size={18}/>{t("الشهر السابق","Previous")}</button><button type="button" disabled={month>=maxDate.slice(0,7)} onClick={()=>move(1)}>{t("الشهر التالي","Next")}<ChevronLeft className="nt-next" size={18}/></button></div>
    <h3 className="nt-calendar-month">{new Intl.DateTimeFormat(lang==="ar"?"ar-EG":"en",{month:"long",year:"numeric",timeZone:"UTC",numberingSystem:"latn"}).format(first)}</h3>
-   <div className="nt-calendar-actions">{input&&canLoad&&<button type="button" className="nt-calendar-load" disabled={loading||lookupBusy||validDates.every(d=>["PRICE","NO_OFFER"].includes(quotes[d]?.status))} onClick={loadMonth}><RefreshCw size={15} className={loading?"nt-spinning":""}/>{loading?t("جارٍ جلب أسعار الأيام…","Loading daily prices…"):t("عرض أسعار الشهر","Show monthly prices")}</button>}{lookupBusy&&<small role="status">{t("جارٍ تحميل الأسعار…","Loading prices…")}</small>}</div>
+   {loading&&<div className="nt-calendar-actions" role="status" aria-live="polite"><RefreshCw size={13} className="nt-spinning"/><small>{t("جارٍ تحميل الأسعار…","Loading prices…")}</small></div>}
    {message&&<p className="nt-calendar-message" role="status">{message}</p>}
-   <div className="nt-calendar-days">{(lang==="ar"?["ن","ث","ر","خ","ج","س","ح"]:["Mo","Tu","We","Th","Fr","Sa","Su"]).map(d=><span className="nt-week" key={d}>{d}</span>)}{Array.from({length:offset},(_,i)=><span key={"blank"+i}/>)}{dates.map((d,i)=>{const q=quotes[d],p=q?.price,low=p&&p.amount===cheapest,selected=d===start||hasEnd&&d===end,inRange=hasEnd&&d>start&&d<end;return <button key={d} data-date={d} data-price={p?.amount} type="button" disabled={d<minDate||d>maxDate} className={[selected?"selected":"",inRange?"in-range":"",low?"cheapest":""].join(" ")} onClick={()=>select(d)} aria-label={dateText(d)+(p?" · "+format(p):"")}><b>{i+1}</b><small>{p?shortPrice(p):q?.status==="LOADING"?"…":"—"}</small></button>})}</div>
+   <div className="nt-calendar-days">{(lang==="ar"?["ن","ث","ر","خ","ج","س","ح"]:["Mo","Tu","We","Th","Fr","Sa","Su"]).map(d=><span className="nt-week" key={d}>{d}</span>)}{Array.from({length:offset},(_,i)=><span key={"blank"+i}/>)}{dates.map((d,i)=>{const q=quotes[d],p=q?.price,low=p&&p.amount===cheapest,selected=d===start||hasEnd&&d===end,inRange=hasEnd&&d>start&&d<end;return <button key={d} data-date={d} data-price={p?.amount} type="button" disabled={d<minDate||d>maxDate} className={[selected?"selected":"",inRange?"in-range":"",low?"cheapest":""].join(" ")} onClick={()=>select(d)} aria-label={dateText(d)+(p?" · "+format(p):"")}><b>{i+1}</b><small>{p?shortPrice(p):loading&&q?.status==="LOADING"?"…":"—"}</small></button>})}</div>
   </section></div>}
  </>
 }

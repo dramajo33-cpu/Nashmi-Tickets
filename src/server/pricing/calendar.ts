@@ -41,7 +41,7 @@ export async function fetchCalendar(input:SearchInput,owner:string):Promise<Cale
  if(!claimed.length){const [row]=await db().select().from(calendarPrices).where(eq(calendarPrices.key,k));return quote(row)}
  try{
   // Ordinary search endpoints only. No paid calendar/price-index calls.
-  await limit("calendar:owner:"+owner,35,3600);await limit("calendar:global:"+now.toISOString().slice(0,10),60,86400);
+  await limit("calendar:owner:"+owner,60,3600);await limit("calendar:global:"+now.toISOString().slice(0,10),60,86400);
   const price=await lowestCalendarPrice(input,c),status=price?"PRICE":"NO_OFFER";
   await db().update(calendarPrices).set({status,amount:price?String(price.amount):null,currency:price?.currency??null,claim:null,expiresAt:ttl()}).where(and(eq(calendarPrices.key,k),eq(calendarPrices.claim,claim)));
   return {status,price:price??undefined};

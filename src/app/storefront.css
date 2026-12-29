@@ -81,8 +81,7 @@ html:not([data-theme]) .nt-storefront,html[data-theme=dark] .nt-storefront {
 .nt-calendar-nav button{display:flex;align-items:center;justify-content:center;gap:7px;border:1.5px solid var(--line);border-radius:100px;padding:9px 14px;font-weight:750;font-size:13px}
 html[dir=ltr] .nt-prev,html[dir=ltr] .nt-next{transform:rotate(180deg)}
 .nt-calendar-month{text-align:center;font-size:20px;font-weight:850;margin:10px 0 7px}
-.nt-calendar-actions{display:flex;align-items:center;justify-content:center;min-height:0;gap:5px}
-.nt-calendar-load{display:flex;align-items:center;gap:6px;color:var(--green);border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-weight:700;font-size:12px;margin-bottom:7px}
+.nt-calendar-actions{display:flex;align-items:center;justify-content:center;min-height:0;gap:5px;color:var(--muted);font-size:12px;margin:3px 0 7px}
 .nt-calendar-message{font-size:12px;color:var(--muted);margin-bottom:5px}
 .nt-calendar-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .nt-calendar-days .nt-week{font-size:13px;color:var(--muted);text-align:center;font-weight:700;padding:8px 0}
