@@ -13,6 +13,12 @@ export default defineConfig({
     },
     env: {
       ASSETS: bindings.assets(),
+      ADVENTURES_ENABLED: bindings.text("false"),
+      APP_URL: bindings.text("https://nashmi-tickets-sandbox.dramajo33.workers.dev"),
+      FLIGHTS_ENABLED: bindings.text("true"),
+      HOTELS_ENABLED: bindings.text("true"),
+      LIVE_BOOKING_ENABLED: bindings.text("false"),
+      MARKUP_PERCENT: bindings.text("7"),
     },
   }),
 });
