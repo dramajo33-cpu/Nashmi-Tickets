@@ -98,7 +98,19 @@ export async function updateExtras(id:string,owner:string,version:number,selecte
    if(sig(attached)!==sig(selectedServices))throw new Error();
   }
   const fresh=r.servicesAttachable?.groups?readCatalog(r.servicesAttachable,price.currency,randomUUID):undefined;
-  const options=fresh?fresh.map(x=>({...x,key:state.options.find(y=>y.serviceId===x.serviceId)?.key??x.key})):state.options;
+  // Preserve UI identity when the provider refreshes a service identifier.
+  // Match only unambiguous equivalent services, never merge different segments or passenger types.
+  const identity=(x:typeof state.options[number])=>JSON.stringify([x.name.trim().toLowerCase(),x.bagType.toLowerCase(),x.weight??null,x.segmentKey??null,x.passengerType]);
+  const options=fresh?fresh.map(x=>({...x,key:state.options.find(y=>y.serviceId===x.serviceId)?.key??x.key})):[...state.options];
+  if(fresh){
+   const used=new Set(options.filter(x=>state.options.some(y=>y.key===x.key)).map(x=>x.key));
+   for(const x of options){
+    if(used.has(x.key))continue;
+    const matches=state.options.filter(y=>!used.has(y.key)&&identity(y)===identity(x));
+    const peers=options.filter(y=>!used.has(y.key)&&identity(y)===identity(x));
+    if(matches.length===1&&peers.length===1){x.key=matches[0].key;used.add(x.key)}
+   }
+  }
   for(const x of state.options)if(selected.some(y=>y.key===x.key)&&!options.some(y=>y.key===x.key))options.push(x);
   const exp=Date.parse(r.servicesAttachable?.expiresAt??"");
   const next={...state,options,selected,version:state.version+1,expiresAt:Number.isFinite(exp)?exp:state.expiresAt};
