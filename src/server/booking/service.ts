@@ -200,7 +200,7 @@ export async function refresh(id:string,owner:string,emailHash?:string){
 // Reconciliation only reads existing provider bookings; it never creates another charge or booking.
 export async function reconcile(b:Row){
  if(["CANCEL_PENDING","CANCELLED"].includes(b.status))return publicBooking(await reconcileCancellation(b));
- if(!["BOOKING_PENDING"].includes(b.status)&&!(b.status==="CONFIRMED"&&b.paymentStatus==="VERIFYING"))return publicBooking(b);
+ if(!["BOOKING_PENDING"].includes(b.status)&&!(b.status==="CONFIRMED"&&(b.paymentStatus==="VERIFYING"||b.kind==="flights"&&b.ticketStatus!=="TICKETED")))return publicBooking(b);
  let pid=b.providerId;
  if(!pid&&b.status==="BOOKING_PENDING"){
   const q=b.kind==="flights"?"/flights/bookings?"+new URLSearchParams({customTags:"NASHMI_ID:"+b.id}):"/bookings?"+new URLSearchParams({clientReference:b.id});
@@ -211,7 +211,7 @@ export async function reconcile(b:Row){
   pid=candidates[0].bookingId;
  }
  if(!pid)return publicBooking(b);
- const r=data(await provider((b.kind==="flights"?"/flights/bookings/":"/bookings/")+encodeURIComponent(pid)));
+ const r=data(await provider((b.kind==="flights"?"/flights/bookings/":"/bookings/")+encodeURIComponent(pid),undefined,{bookingHost:b.kind==="hotels"}));
  if(b.status==="CANCEL_PENDING"&&normalizeStatus(r,b.kind).status!=="CANCELLED")return publicBooking(b);
  return applyProviderResult(b,r);
 }
