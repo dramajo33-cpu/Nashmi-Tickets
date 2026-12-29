@@ -6,4 +6,5 @@ import {SearchExperience} from "./Search";
 import {BookingPage} from "./Bookings";
 import {Info} from "./Info";
 import {Admin} from "./Admin";
-export function Site({page}:{page:Page}){return <Preferences>{page==="admin"?<Admin/>:<Shell page={page}>{page==="home"?<SearchExperience home/>:page==="flights"||page==="hotels"||page==="adventures"?<SearchExperience initial={page}/>:["my-bookings","login","payment-return"].includes(page)?<BookingPage paymentReturn={page==="payment-return"}/> :<Info page={page}/>}</Shell>}</Preferences>}
+export function Site({page,sandbox=false}:{page:Page;sandbox?:boolean}){return <Preferences>{page==="admin"?<Admin/>:<Shell page={page} sandbox={sandbox}>{page==="home"?<SearchExperience home/>:page==="flights"||page==="hotels"||page==="adventures"?<SearchExperience initial={page}/>:["my-bookings","login","payment-return"].includes(page)?<BookingPage paymentReturn={page==="payment-return"}/> :<Info page={page}/>}</Shell>}</Preferences>}
+

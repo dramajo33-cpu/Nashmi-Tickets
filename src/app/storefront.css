@@ -196,3 +196,5 @@ html[data-theme=dark] .nt-storefront .warning{background:#3a3120;color:#ffe3a2}
 .payment-section .lp-submit-button:focus-visible{outline:3px solid #409f72;outline-offset:3px}
 
 .payment-target{min-height:10px;margin-top:12px}
+
+.sandbox-notice{padding:9px 16px;text-align:center;background:#fff2ce;color:#634511;font-size:13px;font-weight:600;line-height:1.55;border-bottom:1px solid #e7cd89}

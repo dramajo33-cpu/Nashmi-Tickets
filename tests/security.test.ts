@@ -1,5 +1,5 @@
 import {describe,it,expect,beforeAll,vi} from "vitest";
-import {sign,unsign,seal,unseal,hash,checkOrigin} from "../src/server/security/session";
+import {sign,unsign,seal,unseal,hash,checkOrigin,previewAuthorized} from "../src/server/security/session";
 import {readOffer} from "../src/server/providers/nuitee/search";
 beforeAll(()=>{process.env.SESSION_SECRET="a".repeat(64);process.env.PII_ENCRYPTION_KEY="b".repeat(64)});
 describe("security",()=>{
@@ -24,4 +24,9 @@ it("allows the official domain and the exact legacy origin, but rejects cross-or
  expect(()=>checkOrigin(req(official,"https://nashmitickets.com.evil.example"))).toThrow("ACCESS_DENIED");
  expect(()=>checkOrigin(new Request(official+"/api/x"))).toThrow("ACCESS_DENIED");
  }finally{vi.unstubAllEnvs()}
+});
+
+it("permits public storefront without a preview cookie only with explicit public flag",async()=>{
+ vi.stubEnv("APP_URL","https://nashmitickets.com");vi.stubEnv("PUBLIC_SITE_ENABLED","true");vi.stubEnv("PREVIEW_ACCESS_CODE","test-preview-12345678");
+ try{expect(await previewAuthorized()).toBe(true);vi.stubEnv("PUBLIC_SITE_ENABLED","false");vi.stubEnv("PREVIEW_ACCESS_CODE","");expect(await previewAuthorized()).toBe(false)}finally{vi.unstubAllEnvs()}
 });

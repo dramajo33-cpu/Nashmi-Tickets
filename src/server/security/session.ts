@@ -17,7 +17,7 @@ export async function session(){
  return hash("session:"+token);
 }
 export async function previewAuthorized(){
- const c=config();if(!c.PREVIEW_ACCESS_CODE)return c.APP_URL.startsWith("http://localhost")&&process.env.NODE_ENV!=="production";
+ const c=config();if(c.PUBLIC_SITE_ENABLED==="true")return true;if(!c.PREVIEW_ACCESS_CODE)return c.APP_URL.startsWith("http://localhost")&&process.env.NODE_ENV!=="production";
  const value=unsign((await cookies()).get("nt_preview")?.value);return value===hash("preview:"+c.PREVIEW_ACCESS_CODE);
 }
 export async function authorizePreview(code:string){

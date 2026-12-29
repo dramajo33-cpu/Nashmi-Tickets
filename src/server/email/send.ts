@@ -16,6 +16,7 @@ export async function bookingNotification(b:ReceiptBooking,d:ReceiptDetails,kind
  const [event]=await db().insert(emailEvents).values({key,bookingId:id,status:"SENDING"}).onConflictDoUpdate({target:emailEvents.key,set:{status:"SENDING"},where:eq(emailEvents.status,"NEEDS_RETRY")}).returning();
  if(!event)return false;
  const message=renderBookingEmail(b,d,kind);
+ if(config().sandbox){const label=d.language==="ar"?"اختبار فقط — لم يتم إصدار تذكرة فعلية.":"Sandbox test only — no real ticket issued.";message.subject=(d.language==="ar"?"[تجريبي] ":"[TEST] ")+message.subject;message.text=label+"\n\n"+message.text;}
  try{await sendEmail(d.contact.email,message.subject,message.text,key);await db().update(emailEvents).set({status:"SENT"}).where(eq(emailEvents.key,key));return true}
  catch{await db().update(emailEvents).set({status:"NEEDS_RETRY"}).where(eq(emailEvents.key,key));return false}
 }

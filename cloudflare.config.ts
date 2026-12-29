@@ -21,6 +21,7 @@ export default defineConfig({
       FLIGHTS_ENABLED: bindings.text("true"),
       HOTELS_ENABLED: bindings.text("true"),
       LIVE_BOOKING_ENABLED: bindings.text("false"),
+      PUBLIC_SITE_ENABLED: bindings.text("true"),
       MARKUP_PERCENT: bindings.text("7"),
     },
   }),

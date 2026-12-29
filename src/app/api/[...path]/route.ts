@@ -28,6 +28,7 @@ async function dispatch(req:Request,context:{params:Promise<{path:string[]}>}){
   if(!await previewAuthorized())throw new AppError("ACCESS_DENIED",403);
   const owner=await session();const customer=await customerIdentity();
   await limit("api:"+owner,100,60);
+  const ip=req.headers.get("cf-connecting-ip");if(ip&&config().PUBLIC_SITE_ENABLED==="true"){await limit("public-ip:"+ip,180,60);if(path==="search")await limit("public-search-ip:"+ip,24,60);if(path==="otp")await limit("public-otp-ip:"+ip,8,300);}
   if(path.startsWith("admin/"))return await adminRoute(req,path,owner);
   if(path==="public-settings"&&m==="GET")return ok(await publicSettings());
   if(path==="status"&&m==="GET"){const c=config(),s=await publicSettings();return ok({flights:s.flights,hotels:s.hotels,adventures:false,email:!!(c.RESEND_API_KEY&&c.EMAIL_FROM)})}
