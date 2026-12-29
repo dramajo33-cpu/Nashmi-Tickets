@@ -2,7 +2,7 @@ import {readFlightFinancials,refundBalance,type FlightFinancials} from "./refund
 import {round,minor,type Money} from "../pricing/money";
 export type Destination="original_payment"|"agency_deposit"|"voucher"|"bsp_settlement"|"manual"|"unknown";
 export type Quote={paid:Money;refund:Money;penalty:Money|null;eligibility:"full"|"partial"|"none";confidence:"confirmed"|"estimated";destination:Destination;expiresAt:number;estimated:true;financials?:FlightFinancials};
-export type CancellationDetails={requestedAt:string|null;confirmedAt:string|null;checkedAt:string|null;quote:Quote|null;final:{refund:Money|null;penalty:Money|null;destination:Destination}|null;refundIssuedAt:string|null;attention:string|null;financials?:FlightFinancials};
+export type CancellationDetails={requestedAt:string|null;confirmedAt:string|null;checkedAt:string|null;quote:Quote|null;final:{refund:Money|null;penalty:Money|null;destination:Destination}|null;refundIssuedAt:string|null;attention:string|null;refundRevision?:number;financials?:FlightFinancials};
 export const destination=(v:unknown):Destination=>["original_payment","agency_deposit","voucher","bsp_settlement","manual"].includes(String(v))?v as Destination:"unknown";
 export function validMoney(amount:unknown,currency:unknown,paid:Money):Money|null{
  if(typeof amount!=="number"||!Number.isFinite(amount)||amount<0||currency!==paid.currency||minor(amount,paid.currency)>minor(paid.amount,paid.currency))return null;
@@ -57,6 +57,12 @@ export function cancellationOutcome(raw:any,paid:Money,previous:CancellationDeta
  const dest=destination(c?.destination??previous.final?.destination??(kind==="hotels"?"original_payment":"unknown"));
  if(previous.refundIssuedAt)return {status:"CANCELLED",paymentStatus:"REFUND_ISSUED",details:{...previous,checkedAt:now}};
  const balance=refundBalance(paid,refund,penalty,financials);
+ const prior=previous.final;
+ const changed=!!prior?.refund&&!!refund&&(
+  prior.refund.amount!==refund.amount||prior.refund.currency!==refund.currency||
+  prior.penalty?.amount!==penalty?.amount||prior.penalty?.currency!==penalty?.currency||prior.destination!==dest
+ );
+ const refundRevision=(previous.refundRevision??0)+(changed?1:0);
  const paymentStatus=balance.inconsistent?"REFUND_REVIEW":refund?.amount===0?"NO_REFUND":refund&&dest==="original_payment"?"REFUND_PENDING":"REFUND_REVIEW";
- return {status:"CANCELLED",paymentStatus,details:{...previous,confirmedAt:previous.confirmedAt??now,checkedAt:now,final:{refund,penalty,destination:dest},attention:paymentStatus==="REFUND_REVIEW"?"refund_review":null}};
+ return {status:"CANCELLED",paymentStatus,details:{...previous,confirmedAt:previous.confirmedAt??now,checkedAt:now,refundRevision,final:{refund,penalty,destination:dest},attention:paymentStatus==="REFUND_REVIEW"?"refund_review":null}};
 }

@@ -51,7 +51,16 @@ export async function cancellationWebhook(req:Request){
    const [updated]=await db().update(bookings).set({paymentStatus:"REFUND_ISSUED",cancellationDetails:{...b.cancellationDetails!,refundIssuedAt:new Date().toISOString(),attention:null},updatedAt:new Date()}).where(and(eq(bookings.id,b.id),eq(bookings.paymentStatus,"REFUND_PENDING"),eq(bookings.refund,String(amount.amount)),eq(bookings.refundCurrency,amount.currency))).returning();
    if(updated){await db().insert(bookingEvents).values({id:randomUUID(),bookingId:b.id,status:updated.status,paymentStatus:updated.paymentStatus});try{await notifyCancellation(updated)}catch{}}
   }else if(b.paymentStatus!=="REFUND_ISSUED"){await reconcileCancellation(b);throw new AppError("SERVICE_UNAVAILABLE",503)}
- }else await reconcileCancellation(b);
+ }else {
+  const update=await reconcileCancellation(b, event.event_name==="flight.book.cancelled"||event.event_name==="booking.cancel");
+  // If a concurrent read held the lease, do not acknowledge a corrected amount until the
+  // provider GET agrees (or a later webhook / cron can retry). An event alone never proves payment.
+  if(event.event_name==="flight.book.cancelled"&&b.paymentStatus!=="REFUND_ISSUED"){
+   const reported=validMoney(r?.refund_amount,r?.currency,{amount:Number(b.price),currency:b.currency});
+   const actual=update.cancellationDetails?.final?.refund;
+   if(reported&&(!actual||actual.amount!==reported.amount||actual.currency!==reported.currency))throw new AppError("SERVICE_UNAVAILABLE",503);
+  }
+ }
  await remember();
  return {ok:true};
 }

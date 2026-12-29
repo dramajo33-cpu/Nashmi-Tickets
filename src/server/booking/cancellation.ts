@@ -1,7 +1,7 @@
 import {readFlightFinancials} from "./refund-financials";
 import type {OfferSummary} from "../providers/nuitee/types";
 import {randomUUID} from "node:crypto";
-import {and,eq,or,isNull,lte,inArray,notInArray,sql,asc} from "drizzle-orm";
+import {and,eq,or,isNull,lte,gt,inArray,notInArray,sql,asc} from "drizzle-orm";
 import {db} from "@/database/db";
 import {bookings,bookingEvents,cancellationQuotes} from "@/database/schema";
 import {config} from "@/config/env";
@@ -75,10 +75,13 @@ export async function requestCancellation(b:Row,token:string){
   const c=updated??await current(b.id);await notify(c);return {booking:c};
  }
 }
-export async function reconcileCancellation(b:Row){
- if(!b.providerId||!["CANCEL_PENDING","CANCELLED"].includes(b.status)||["NO_REFUND","REFUND_ISSUED"].includes(b.paymentStatus))return b;
+export async function reconcileCancellation(b:Row,providerEvent=false){
+ if(!b.providerId||!["CANCEL_PENDING","CANCELLED"].includes(b.status)||(b.paymentStatus==="REFUND_ISSUED"||b.paymentStatus==="NO_REFUND"&&!providerEvent))return b;
  const lease=new Date(Date.now()+90000);
- const [claimed]=await db().update(bookings).set({cancellationCheckAt:lease}).where(and(eq(bookings.id,b.id),eq(bookings.status,b.status),eq(bookings.paymentStatus,b.paymentStatus),or(isNull(bookings.cancellationCheckAt),lte(bookings.cancellationCheckAt,new Date())))).returning();
+ // A verified cancellation event may bring a corrected amount before the next scheduled read.
+ // Only bypass a future scheduled check for cancelled rows, never an in-flight read/write lease.
+ const expedite=providerEvent&&b.status==="CANCELLED"&&b.cancellationCheckAt?and(eq(bookings.cancellationCheckAt,b.cancellationCheckAt),gt(bookings.cancellationCheckAt,lease)):undefined;
+ const [claimed]=await db().update(bookings).set({cancellationCheckAt:lease}).where(and(eq(bookings.id,b.id),eq(bookings.status,b.status),eq(bookings.paymentStatus,b.paymentStatus),or(isNull(bookings.cancellationCheckAt),lte(bookings.cancellationCheckAt,new Date()),expedite))).returning();
  if(!claimed)return current(b.id);
  try{return await saveOutcome(claimed,data(await provider(path(b),undefined,{bookingHost:b.kind==="hotels"})))}catch{
   const [updated]=await db().update(bookings).set({cancellationDetails:{...(claimed.cancellationDetails??initialDetails(null)),attention:"provider_unverified"},cancellationCheckAt:new Date(Date.now()+300000)}).where(and(eq(bookings.id,b.id),eq(bookings.cancellationCheckAt,lease))).returning();
@@ -88,7 +91,7 @@ export async function reconcileCancellation(b:Row){
 export async function reconcileDueCancellations(){
  if(!config().bookingAllowed)return;
  const rows=await db().select().from(bookings).where(and(inArray(bookings.status,["CANCEL_PENDING","CANCELLED"]),notInArray(bookings.paymentStatus,["NO_REFUND","REFUND_ISSUED"]),or(isNull(bookings.cancellationCheckAt),lte(bookings.cancellationCheckAt,new Date())))).orderBy(asc(bookings.cancellationCheckAt)).limit(10);
- await Promise.allSettled(rows.map(reconcileCancellation));
+ await Promise.allSettled(rows.map(b=>reconcileCancellation(b)));
  const retries=await db().select().from(bookings).where(and(inArray(bookings.status,["CANCEL_PENDING","CANCELLED"]),sql`EXISTS (SELECT 1 FROM email_events WHERE booking_id=${bookings.id} AND status='NEEDS_RETRY' AND (key LIKE 'cancel-%' OR key LIKE 'refund-%'))`)).limit(10);
  await Promise.allSettled(retries.map(notify));
 }

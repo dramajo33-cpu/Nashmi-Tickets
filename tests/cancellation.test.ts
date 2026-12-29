@@ -12,7 +12,7 @@ vi.mock("@/config/env",()=>({config:()=>({bookingAllowed:true,sandbox:true})}));
 vi.mock("../src/server/providers/nuitee/client",()=>({provider:mock.provider}));
 vi.mock("../src/server/email/cancellation",()=>({notifyCancellation:mock.notify}));
 vi.mock("../src/server/security/session",()=>({hash:(s:string)=>s}));
-import {quoteCancellation,requestCancellation,reconcileCancellation} from "../src/server/booking/cancellation";
+import {quoteCancellation,requestCancellation,reconcileCancellation,reconcileDueCancellations} from "../src/server/booking/cancellation";
 const paid={amount:100,currency:"JOD"};
 function quote(n=80,fee=20){return {confidence:"estimated",expiresAt:new Date(Date.now()+300000).toISOString(),isRefundable:n>0,isVoidable:false,refund:{display:{amount:n,currency:"JOD"}},penalty:{display:{amount:fee,currency:"JOD"}},destination:"original_payment"}}
 describe("cancellation quotes",()=>{
@@ -64,5 +64,37 @@ describe("supplier financial reconciliation",()=>{
   const x={...raw.booking,cancellation:{...raw.booking.cancellation,refund_amount:100}};
   const r=cancellationOutcome({booking:x},price,initialDetails(null),"flights");
   expect(r.paymentStatus).toBe("REFUND_REVIEW");expect(r.details.refundIssuedAt).toBeNull();
+ });
+});
+
+describe("automatic refund checks and corrected outcomes",()=>{
+ it("scheduled read updates due sandbox booking without an additional cancellation or charge",async()=>{
+  mock.provider.mockReset();
+  const b=await booking(),q=flightQuote([quote(80,20)],paid)!;
+  const previous=cancellationOutcome({status:"CANCELLED",refund_amount:80,cancellation_fee:20,currency:"JOD",destination:"original_payment"},paid,initialDetails(q),"flights").details;
+  await client.query("UPDATE bookings SET status='CANCELLED',payment_status='REFUND_PENDING',refund=80,refund_currency='JOD',cancellation_details=$2,cancellation_check_at=now()-interval '1 second' WHERE id=$1",[b.id,JSON.stringify(previous)]);
+  mock.provider.mockResolvedValue({data:{booking:{status:"CANCELLED",paymentStatus:"completed",payment:{amount:100,currency:"JOD"},cancellation:{refund_amount:70,cancellation_fee:30,currency:"JOD",destination:"original_payment"}}}});
+  await reconcileDueCancellations();
+  const row=(await client.query<any>("SELECT status,payment_status,refund,cancellation_details FROM bookings WHERE id=$1",[b.id])).rows[0];
+  expect(row.payment_status).toBe("REFUND_PENDING");expect(Number(row.refund)).toBe(70);expect(row.cancellation_details.refundRevision).toBe(1);expect(row.cancellation_details.refundIssuedAt).toBeNull();
+  expect(mock.provider.mock.calls.every(c=>!c[2]?.method)).toBe(true);
+ });
+ it("authenticated cancellation update can reopen a prior no-refund decision",async()=>{
+  mock.provider.mockReset();
+  const b=await booking(),q=flightQuote([quote(0,100)],paid)!;
+  const previous=cancellationOutcome({status:"CANCELLED",refund_amount:0,cancellation_fee:100,currency:"JOD",destination:"original_payment"},paid,initialDetails(q),"flights").details;
+  await client.query("UPDATE bookings SET status='CANCELLED',payment_status='NO_REFUND',refund=0,refund_currency='JOD',cancellation_details=$2,cancellation_check_at=now()+interval '30 minutes' WHERE id=$1",[b.id,JSON.stringify(previous)]);
+  const [row]=await mock.db.select().from(schema.bookings).where((await import("drizzle-orm")).eq(schema.bookings.id,b.id));
+  mock.provider.mockResolvedValue({data:{status:"CANCELLED",refund_amount:20,cancellation_fee:80,currency:"JOD",destination:"original_payment"}});
+  const result=await reconcileCancellation(row,true);
+  expect(result.paymentStatus).toBe("REFUND_PENDING");expect(result.cancellationDetails?.refundRevision).toBe(1);expect(result.cancellationDetails?.refundIssuedAt).toBeNull();
+  expect(mock.provider).toHaveBeenCalledTimes(1);
+ });
+ it("repeated identical provider checks do not increment the revision",()=>{
+  const data={status:"CANCELLED",refund_amount:80,cancellation_fee:20,currency:"JOD",destination:"original_payment"};
+  const a=cancellationOutcome(data,paid,initialDetails(null),"flights");
+  const b=cancellationOutcome({...data,refund_amount:70,cancellation_fee:30},paid,a.details,"flights");
+  expect(b.details.refundRevision).toBe(1);
+  expect(cancellationOutcome({...data,refund_amount:70,cancellation_fee:30},paid,b.details,"flights").details.refundRevision).toBe(1);
  });
 });

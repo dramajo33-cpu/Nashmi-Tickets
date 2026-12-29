@@ -21,4 +21,14 @@ describe("Nuitee webhook authentication and event routing",()=>{
  it("denies missing/wrong token and non-sandbox event",async()=>{const p=payload("sbx_test_123");await expect(cancellationWebhook(req(p,"bad"))).rejects.toMatchObject({status:403});await expect(cancellationWebhook(req({...p,sandbox:false}))).rejects.toMatchObject({status:400});expect(mocks.reconcile).not.toHaveBeenCalled()});
  it("acknowledges and records synthetic dashboard test without modifying bookings",async()=>{const p=payload("sbx_test_123");expect(await cancellationWebhook(req(p))).toEqual({ok:true});expect(await cancellationWebhook(req(p))).toEqual({ok:true});expect((await client.query("SELECT id FROM provider_webhook_events WHERE id=$1",[p.event_id])).rows).toHaveLength(1);expect(mocks.reconcile).not.toHaveBeenCalled()});
  it("uses read-only reconciliation for matched flight confirmation and deduplicates",async()=>{const id=randomUUID();await mocks.db.insert(schema.bookings).values({id,owner:id,emailHash:id,offerKey:id,kind:"flights",status:"BOOKING_PENDING",paymentStatus:"VERIFYING",price:"100",currency:"JOD",markup:"0",providerId:id,summary:{}});const p=payload(id);mocks.reconcile.mockResolvedValue({status:"CONFIRMED"});await cancellationWebhook(req(p));await cancellationWebhook(req(p));expect(mocks.reconcile).toHaveBeenCalledTimes(1);expect(mocks.cancel).not.toHaveBeenCalled()});
+ it("reconciles an authenticated flight cancellation correction even after no-refund and retries if GET is stale",async()=>{
+  const id=randomUUID();await mocks.db.insert(schema.bookings).values({id,owner:id,emailHash:id,offerKey:id,kind:"flights",status:"CANCELLED",paymentStatus:"NO_REFUND",price:"100",currency:"JOD",markup:"0",providerId:id,summary:{}});
+  const p={...payload(id,"flight.book.cancelled"),response:JSON.stringify({bookingId:id,status:"CANCELLED",refund_amount:20,currency:"JOD"})};
+  mocks.cancel.mockResolvedValueOnce({cancellationDetails:{final:{refund:{amount:0,currency:"JOD"}}}}).mockResolvedValueOnce({cancellationDetails:{final:{refund:{amount:20,currency:"JOD"}}}});
+  await expect(cancellationWebhook(req(p))).rejects.toMatchObject({status:503});
+  expect(await cancellationWebhook(req(p))).toEqual({ok:true});
+  expect(await cancellationWebhook(req(p))).toEqual({ok:true});
+  expect(mocks.cancel).toHaveBeenCalledTimes(2);
+  expect(mocks.cancel.mock.calls.every(c=>c[1]===true)).toBe(true);
+ });
 });
