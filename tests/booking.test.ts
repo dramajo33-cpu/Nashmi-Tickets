@@ -34,3 +34,8 @@ describe("booking state and protection",()=>{
 
 });
 
+
+it("accepts hotel succeeded independently of the booking state",()=>{
+ expect(normalizeStatus({status:"CONFIRMED",paymentStatus:"succeeded"},"hotels").paymentStatus).toBe("CONFIRMED");
+ expect(normalizeStatus({status:"PENDING_CONFIRMATION",paymentStatus:"succeeded"},"flights").paymentStatus).toBe("VERIFYING");
+});

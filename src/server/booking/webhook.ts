@@ -21,10 +21,12 @@ export async function cancellationWebhook(req:Request){
  const [seen]=await db().select().from(providerWebhookEvents).where(eq(providerWebhookEvents.id,event.event_id));if(seen)return {ok:true};
  const decode=(v:any)=>typeof v==="string"?JSON.parse(v):v;
  let request:any,response:any;try{request=decode(event.request);response=decode(event.response)}catch{throw new AppError("INVALID_INPUT")}
- const r=response?.data??response;
+ const payload=response?.data??response;
+ if(Array.isArray(payload)&&payload.length!==1)throw new AppError("INVALID_INPUT");
+ const r=Array.isArray(payload)?payload[0]:payload;
  const pid=request?.bookingId??r?.bookingId??r?.booking?.bookingId;
  const ref=request?.clientReference??r?.clientReference??r?.booking?.clientReference;
- if(request?.bookingId&&r?.bookingId&&request.bookingId!==r.bookingId)throw new AppError("INVALID_INPUT");
+ if([r?.bookingId,r?.booking?.bookingId].some(id=>id!=null&&id!==pid)||[r?.clientReference,r?.booking?.clientReference].some(id=>id!=null&&id!==ref))throw new AppError("INVALID_INPUT");
  if(typeof pid!=="string"||pid.length>200)throw new AppError("INVALID_INPUT");
  const remember=()=>db().insert(providerWebhookEvents).values({id:event.event_id}).onConflictDoNothing();
  // Synthetic dashboard tests acknowledge reachability but never alter bookings.
@@ -36,9 +38,9 @@ export async function cancellationWebhook(req:Request){
  if(b.kind!==(flight?"flights":"hotels")||(b.providerId&&b.providerId!==pid)||(isUUID&&b.id!==ref))throw new AppError("INVALID_INPUT");
  if(confirmation.includes(event.event_name)){
   // An event is only a signal. Reconcile from the provider API; never create a booking or charge.
-  if(b.status==="BOOKING_PENDING"||b.status==="CONFIRMED"){
-   const updated=await reconcile(b);
-   if(updated.status==="BOOKING_PENDING"&&(event.event_name==="flight.book.confirmed"||event.event_name==="booking.book"))throw new AppError("SERVICE_UNAVAILABLE",503);
+  if(b.status==="BOOKING_PENDING"||b.status==="CONFIRMED"||b.status==="PAYMENT_PENDING"&&b.paymentStatus==="AWAITING_CUSTOMER"){
+   const updated=await reconcile(b,undefined,pid);
+   if(updated.status==="PAYMENT_PENDING"||updated.status==="BOOKING_PENDING"&&(event.event_name==="flight.book.confirmed"||event.event_name==="booking.book"))throw new AppError("SERVICE_UNAVAILABLE",503);
   }
   await remember();return {ok:true};
  }
@@ -46,7 +48,7 @@ export async function cancellationWebhook(req:Request){
  if(event.event_name==="booking.refund"){
   // Only an authenticated, matching hotel refund issuance event is settlement evidence.
   const final=b.cancellationDetails?.final;
-  const amount=validMoney(r?.refund_amount,r?.currency,{amount:Number(b.price),currency:b.currency});
+  const amount=validMoney(r?.refund_amount??r?.amountRefunded,r?.currency,{amount:Number(b.price),currency:b.currency});
   if(b.kind==="hotels"&&b.status==="CANCELLED"&&final?.refund&&amount&&amount.amount>0&&amount.amount===final.refund.amount&&final.destination==="original_payment"&&b.paymentStatus==="REFUND_PENDING"){
    const [updated]=await db().update(bookings).set({paymentStatus:"REFUND_ISSUED",cancellationDetails:{...b.cancellationDetails!,refundIssuedAt:new Date().toISOString(),attention:null},updatedAt:new Date()}).where(and(eq(bookings.id,b.id),eq(bookings.paymentStatus,"REFUND_PENDING"),eq(bookings.refund,String(amount.amount)),eq(bookings.refundCurrency,amount.currency))).returning();
    if(updated){await db().insert(bookingEvents).values({id:randomUUID(),bookingId:b.id,status:updated.status,paymentStatus:updated.paymentStatus});try{await notifyCancellation(updated)}catch{}}
@@ -56,7 +58,7 @@ export async function cancellationWebhook(req:Request){
   // If a concurrent read held the lease, do not acknowledge a corrected amount until the
   // provider GET agrees (or a later webhook / cron can retry). An event alone never proves payment.
   if(event.event_name==="flight.book.cancelled"&&b.paymentStatus!=="REFUND_ISSUED"){
-   const reported=validMoney(r?.refund_amount,r?.currency,{amount:Number(b.price),currency:b.currency});
+   const reported=validMoney(r?.refund_amount??r?.amountRefunded,r?.currency,{amount:Number(b.price),currency:b.currency});
    const actual=update.cancellationDetails?.final?.refund;
    if(reported&&(!actual||actual.amount!==reported.amount||actual.currency!==reported.currency))throw new AppError("SERVICE_UNAVAILABLE",503);
   }

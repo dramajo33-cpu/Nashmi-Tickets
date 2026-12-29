@@ -32,3 +32,13 @@ describe("Nuitee webhook authentication and event routing",()=>{
   expect(mocks.cancel.mock.calls.every(c=>c[1]===true)).toBe(true);
  });
 });
+
+it("routes a wrapped flight event by client reference and rejects conflicting identifiers",async()=>{
+ const id=randomUUID(),pid=randomUUID();
+ await mocks.db.insert(schema.bookings).values({id,owner:id,emailHash:id,offerKey:id,kind:"flights",status:"PAYMENT_PENDING",paymentStatus:"AWAITING_CUSTOMER",price:"100",currency:"JOD",markup:"0",summary:{}});
+ const event={...payload(pid),request:JSON.stringify({clientReference:id}),response:JSON.stringify({data:[{booking:{bookingId:pid,clientReference:id}}]})};
+ mocks.reconcile.mockResolvedValue({status:"CONFIRMED"});
+ await expect(cancellationWebhook(req({...event,request:JSON.stringify({bookingId:randomUUID()})}))).rejects.toMatchObject({status:400});
+ await cancellationWebhook(req(event));
+ expect(mocks.reconcile).toHaveBeenCalledWith(expect.objectContaining({id}),undefined,pid);
+});

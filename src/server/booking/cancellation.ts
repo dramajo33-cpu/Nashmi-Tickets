@@ -27,7 +27,7 @@ async function readQuote(b:Row):Promise<Quote>{
  }
  else{
   const r=data(await provider(path(b),undefined,{bookingHost:true})),rooms=r?.bookedRooms??r?.rooms??[];
-  const p=Array.isArray(rooms)&&rooms.length?rooms.map((x:any)=>{const p=x.cancellationPolicies??x.rate?.cancellationPolicies;return {tag:p?.refundableTag,rules:Array.isArray(p?.cancelPolicyInfos)?p.cancelPolicyInfos.map((r:any)=>({cancelTime:r.cancelTime,amount:r.amount??r.penaltyAmount,currency:r.currency})):[]}}):[];
+  const p=Array.isArray(rooms)&&rooms.length?rooms.map((x:any)=>{const p=x.cancellationPolicies??x.rate?.cancellationPolicies;return {tag:p?.refundableTag,rules:Array.isArray(p?.cancelPolicyInfos)?p.cancelPolicyInfos.map((r:any)=>({cancelTime:r.cancelTime,amount:r.amount??r.penaltyAmount,currency:r.currency,type:r.type,timezone:r.timezone})):null}}):[];
   const n=hotelRefund(Number(b.price),b.currency,p);
   quote=n===null?null:makeQuote(paid(b),{amount:n,currency:b.currency},{amount:round(Number(b.price)-n,b.currency),currency:b.currency},"estimated","original_payment",Date.now()+180000);
  }

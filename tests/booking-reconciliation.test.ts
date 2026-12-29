@@ -43,3 +43,24 @@ describe("scheduled booking reconciliation",()=>{
   expect(c.status).toBe("BOOKING_PENDING");expect(c.paymentStatus).toBe("VERIFYING");expect(c.updatedAt.getTime()).toBeGreaterThan(b.updatedAt.getTime());expect(mock.notify).not.toHaveBeenCalled();
  });
 });
+
+it("recovers a lost redirect from the nested flight list with GET only",async()=>{
+ const b=await row("PAYMENT_PENDING","AWAITING_CUSTOMER");
+ await mock.db.update(schema.bookings).set({providerId:null}).where(eq(schema.bookings.id,b.id));
+ mock.provider.mockResolvedValueOnce({data:[{bookings:[{bookingId:"other",clientReference:"wrong"},{bookingId:"match",clientReference:b.id}]}]})
+ .mockResolvedValueOnce({data:[{booking:{bookingId:"match",clientReference:b.id,status:"CONFIRMED",paymentStatus:"completed"}}]});
+ await reconcileDueBookings();
+ expect(await current(b.id)).toMatchObject({status:"CONFIRMED",paymentStatus:"CONFIRMED",ticketStatus:"TICKETED",providerId:"match"});
+ expect(mock.provider.mock.calls.map(x=>x[0])).toEqual(["/flights/bookings","/flights/bookings/match"]);
+ expect(mock.provider.mock.calls.every(x=>!x[1]&&!x[2]?.method)).toBe(true);
+});
+
+it("recovers a hotel booking from the documented list aliases on the booking host",async()=>{
+ const b=await row();
+ await mock.db.update(schema.bookings).set({kind:"hotels",providerId:null}).where(eq(schema.bookings.id,b.id));
+ mock.provider.mockResolvedValueOnce({data:[{booking_Id:"hotel",client_reference:b.id}]})
+ .mockResolvedValueOnce({data:{bookingId:"hotel",clientReference:b.id,status:"CONFIRMED",paymentStatus:"succeeded"}});
+ await reconcileDueBookings();
+ expect(await current(b.id)).toMatchObject({status:"CONFIRMED",paymentStatus:"CONFIRMED",providerId:"hotel"});
+ expect(mock.provider.mock.calls.every(x=>x[2]?.bookingHost&&!x[1])).toBe(true);
+});

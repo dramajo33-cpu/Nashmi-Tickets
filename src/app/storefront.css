@@ -200,3 +200,12 @@ html[data-theme=dark] .nt-storefront .warning{background:#3a3120;color:#ffe3a2}
 .sandbox-notice{padding:9px 16px;text-align:center;background:#fff2ce;color:#634511;font-size:13px;font-weight:600;line-height:1.55;border-bottom:1px solid #e7cd89}
 .cancel-review,.cancel-progress{grid-column:1/-1;width:100%;margin-top:16px;border:1px solid var(--border,#81948a55);border-radius:16px;padding:20px;display:grid;gap:14px;text-align:start;box-sizing:border-box}
 .cancel-title{display:flex;align-items:center;gap:10px}.cancel-title h3,.cancel-progress h3{margin:0}.cancel-eligibility{border-radius:12px;padding:14px;display:grid;gap:5px;border:1px solid currentColor}.cancel-eligibility.full{color:#168b56;background:#168b5614}.cancel-eligibility.partial{color:#b77b13;background:#b77b1314}.cancel-eligibility.none{color:#d65050;background:#d6505014}.cancel-amounts{display:grid;gap:8px;margin:0}.cancel-amounts>div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0}.cancel-amounts dd{margin:0;text-align:end}.cancel-total{border-top:1px solid var(--border,#81948a55);font-size:1.15em;color:var(--primary,#25a368)}.cancel-warning{display:flex;gap:9px;align-items:flex-start;color:inherit;background:#b77b1318;border:1px solid #b77b1355;border-radius:10px;padding:12px;margin:0}.cancel-warning svg,.cancel-expiry svg{flex-shrink:0}.cancel-expiry,.cancel-consent{display:flex;align-items:center;gap:10px}.cancel-consent input{width:20px;height:20px;flex-shrink:0;accent-color:#279660}.cancel-buttons{display:flex;gap:10px;flex-wrap:wrap}.cancel-buttons button{flex:1;min-width:135px}.cancel-progress ol{list-style:none;padding:0;margin:0;display:grid;gap:12px}.cancel-progress li{display:flex;gap:12px;align-items:center;opacity:.65}.cancel-progress li.complete{opacity:1}.cancel-progress li.complete svg{color:#25a368}.cancel-progress li div{display:grid;gap:3px}.cancel-progress p{margin:0}.cancel-progress small{font-size:.8rem;opacity:.8}.cancel-review button:disabled{opacity:.5;cursor:not-allowed}
+
+@media(max-width:540px){
+ .booking-card :is(.cancel-review,.cancel-progress){min-width:0;max-width:100%;line-height:1.75;word-break:normal;overflow-wrap:break-word}
+ .cancel-amounts>div{flex-wrap:wrap;gap:4px 12px}
+ .cancel-amounts dd{margin-inline-start:auto;white-space:nowrap;unicode-bidi:isolate}
+ .cancel-review svg,.cancel-progress svg,.cancel-consent input{flex-shrink:0}
+ .cancel-buttons{flex-direction:column}
+ .cancel-buttons button{width:100%;white-space:normal;height:auto;min-height:44px}
+}

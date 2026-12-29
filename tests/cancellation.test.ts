@@ -98,3 +98,26 @@ describe("automatic refund checks and corrected outcomes",()=>{
   expect(cancellationOutcome({...data,refund_amount:70,cancellation_fee:30},paid,b.details,"flights").details.refundRevision).toBe(1);
  });
 });
+
+it("keeps the Sandbox quote intact and flags a one-cent discrepancy for review",()=>{
+ const total={amount:138.01,currency:"USD"},financials={captured:{amount:128.99,currency:"USD"}};
+ const q=flightQuote([{...quote(),refund:{display:{...total,amount:16.12}},penalty:{display:{...total,amount:112.88}}}],total,Date.now(),financials);
+ expect(q?.eligibility).toBe("partial");
+ expect(q?.penalty?.amount).toBe(112.88);
+ const result=cancellationOutcome({status:"CANCELLED_WITH_CHARGES",refund_amount:16.12,cancellation_fee:112.88,currency:"USD",destination:"original_payment"},total,initialDetails(q),"flights");
+ expect(result.paymentStatus).toBe("REFUND_REVIEW");
+ expect(result.details.refundIssuedAt).toBeNull();
+});
+it("requires reported hotel refund, date, matching currency and positive amount",()=>{
+ const record={status:"CANCELLED",paymentStatus:"refunded",refundedAt:"2026-12-29T11:00:00Z",amountRefunded:75,currency:"JOD"};
+ const result=(overrides:object)=>cancellationOutcome({...record,...overrides},paid,initialDetails(null),"hotels");
+ expect(result({}).paymentStatus).toBe("REFUND_ISSUED");
+ for(const bad of [{currency:"USD"},{refundedAt:null},{amountRefunded:0},{paymentStatus:"succeeded"}])expect(result(bad).paymentStatus).not.toBe("REFUND_ISSUED");
+});
+it("does not price missing amounts, percentage rules or ambiguous local times",()=>{
+ expect(flightQuote([{...quote(0,100),refund:null}],paid)).toBeNull();
+ const rule={amount:20,currency:"JOD",cancelTime:"2025-01-01 10:00:00"};
+ for(const rules of [[],[{...rule,type:"percent"}],[{...rule,timezone:"Asia/Amman"}],[{...rule,amount:200}]]){
+  expect(hotelRefund(100,"JOD",[{tag:"RFN",rules}])).toBeNull();
+ }
+});
