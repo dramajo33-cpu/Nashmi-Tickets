@@ -1,0 +1,23 @@
+import type {OfferSummary} from "../providers/nuitee/types";
+export type ReceiptDetails={contact:{email:string;firstName:string;lastName:string};language:string;passengers?:{firstName:string;lastName:string}[];guests?:{firstName:string;lastName:string}[]};
+export type ReceiptBooking={id:string;kind:string;status:string;paymentStatus:string;ticketStatus:string;reference:string|null;price:string|number;currency:string;summary:unknown};
+export type NotificationKind="payment"|"confirmation";
+export function renderBookingEmail(b:ReceiptBooking,d:ReceiptDetails,kind:NotificationKind){
+ const ar=d.language==="ar",t=(a:string,e:string)=>ar?a:e;
+ const s=b.summary as OfferSummary;
+ const subject=kind==="confirmation"?t("تأكيد حجز Nashmi Tickets","Nashmi Tickets booking confirmed"):t("تأكيد استلام الدفع – Nashmi Tickets","Nashmi Tickets payment received");
+ const names=(b.kind==="flights"?d.passengers:d.guests)??[];
+ const lines=[t("مرحبًا","Hello")+" "+d.contact.firstName+",",
+  b.status==="CONFIRMED"?t("تم تأكيد حجزك واستلام الدفع.","Your booking and payment are confirmed."):t("تم تأكيد استلام الدفع. حجزك بانتظار تأكيد المزود، ولا تحتاج إلى الدفع مرة أخرى.","Payment received. Your booking is awaiting provider confirmation. Do not pay again."),
+  t("الرقم المرجعي","Booking reference")+": "+(b.reference??b.id),
+  t("المبلغ المؤكد بعملة الخصم","Confirmed amount in charge currency")+": "+b.price+" "+b.currency,
+  t("الخدمة","Service")+": "+s.title+" "+(s.subtitle??""),
+  t("تاريخ السفر","Travel date")+": "+s.date+(s.endDate?" – "+s.endDate:"")];
+ for(const x of s.segments??[])lines.push([x.origin+" → "+x.destination,x.carrier+" "+x.flight,x.departure+" → "+x.arrival].join(" | "));
+ if(names.length)lines.push(t("أسماء المسافرين","Travelers")+": "+names.map(x=>x.firstName+" "+x.lastName).join(", "));
+ if(s.baggage?.length)lines.push(t("الأمتعة المشمولة","Included baggage")+": "+s.baggage.map(x=>[x.type,x.pieces!==undefined?x.pieces+" "+t("قطعة","pieces"):"",x.weight!==undefined?x.weight+" kg":""].filter(Boolean).join(" ")).join("; "));
+ if(s.addedBaggage?.length)lines.push(t("الأمتعة الإضافية","Additional baggage")+": "+s.addedBaggage.map(x=>x.quantity+" × "+x.name+" ("+t("مسافر","Traveler")+" "+(x.passengerIndex+1)+")").join("; "));
+ if(b.kind==="flights")lines.push(b.ticketStatus==="TICKETED"?t("حالة التذكرة: تم تأكيد الإصدار.","Ticket status: issuance confirmed."):t("حالة التذكرة: لم يؤكد الإصدار بعد. هذه الرسالة ليست تذكرة سفر.","Ticket status: issuance not yet verified. This receipt is not a travel ticket."));
+ lines.push(t("يمكنك متابعة الحالة من قسم حجوزاتي أو التواصل مع الدعم.","Track the status in My bookings or contact support."),"Nashmi Tickets");
+ return {subject,text:lines.join("\n\n")};
+}

@@ -1,0 +1,15 @@
+import {describe,it,expect} from "vitest";
+import {normalizeStatus} from "../src/server/booking/service";
+import {renderBookingEmail,type ReceiptBooking} from "../src/server/email/receipt";
+describe("Independent flight payment and booking states",()=>{
+ it("recognizes completed nested payment while airline is pending",()=>expect(normalizeStatus({booking:{status:"PENDING_CONFIRMATION",paymentStatus:"completed"}},"flights")).toEqual({status:"BOOKING_PENDING",paymentStatus:"CONFIRMED",ticketStatus:"NOT_ISSUED"}));
+ it("does not infer payment from booking confirmation",()=>expect(normalizeStatus({booking:{status:"CONFIRMED",paymentStatus:"pending"}},"flights").paymentStatus).toBe("VERIFYING"));
+ it("distinguishes failed and not-required payments",()=>{expect(normalizeStatus({booking:{status:"CREATED",paymentStatus:"failed"}},"flights").paymentStatus).toBe("PAYMENT_FAILED");expect(normalizeStatus({status:"CONFIRMED",paymentStatus:"not_required"},"flights").paymentStatus).toBe("NOT_REQUIRED")});
+ it("preserves hotel fallback without flight inference",()=>expect(normalizeStatus({status:"CONFIRMED"},"hotels").paymentStatus).toBe("CONFIRMED"));
+});
+describe("Payment receipt",()=>{
+ const b:ReceiptBooking={id:"test",kind:"flights",status:"BOOKING_PENDING",paymentStatus:"CONFIRMED",ticketStatus:"NOT_ISSUED",reference:"TEST-REF",price:"191.40",currency:"USD",summary:{title:"Example airline",subtitle:"AMM – BER",date:"2027-03-19",segments:[{origin:"AMM",destination:"BER",carrier:"EX",flight:"123",departure:"2027-03-19 08:00",arrival:"2027-03-19 11:00"}],addedBaggage:[{name:"23kg",quantity:1,passengerIndex:0}]}};
+ const d={contact:{firstName:"Test",lastName:"User",email:"test@example.com"},language:"en",passengers:[{firstName:"Example",lastName:"Traveler",documentNumber:"SECRET"}]};
+ it("includes reference, charge currency, travel and passenger data without documents or ticket claim",()=>{const r=renderBookingEmail(b,d,"payment");for(const value of ["TEST-REF","191.40 USD","AMM","BER","Example Traveler","23kg","Do not pay again","not a travel ticket"])expect(r.text).toContain(value);expect(r.text).not.toContain("SECRET")});
+ it("uses Arabic for Arabic users and distinguishes ticket issuance",()=>{const r=renderBookingEmail({...b,status:"CONFIRMED",ticketStatus:"TICKETED"},{...d,language:"ar"},"confirmation");expect(r.subject).toContain("تأكيد حجز");expect(r.text).toContain("تم تأكيد الإصدار")});
+});

@@ -7,6 +7,8 @@ const bag:BagOption={key:"old",serviceId:"provider-old",name:"Additional 23kg",b
 describe("checkout revisions",()=>{
  it("parses a single international phone and rejects incomplete or excessive numbers",()=>{
   expect(parsePhone("+962 79 012 3456")).toEqual({phoneCountryCode:"+962",phoneNumber:"790123456"});
+  expect(parsePhone("+962790123456")).toEqual({phoneCountryCode:"+962",phoneNumber:"790123456"});
+  expect(parsePhone("+4915123456789")).toEqual({phoneCountryCode:"+49",phoneNumber:"15123456789"});
   expect(parsePhone("+962")).toBeNull();expect(parsePhone("+962 123456789012345")).toBeNull();
  });
  it("shows localized country names and sends the ISO code",()=>{expect(nationalityOptions("en")).toContainEqual({code:"JO",label:"Jordan"});expect(nationalityOptions("ar").length).toBe(249)});

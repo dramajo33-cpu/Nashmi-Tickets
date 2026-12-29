@@ -3,7 +3,7 @@ import {db} from "@/database/db";
 import {bookings,bookingEvents,emailEvents,adminAudit} from "@/database/schema";
 import {AppError} from "../errors";
 import {unseal} from "../security/session";
-import {confirmation} from "../email/send";
+import {bookingNotification} from "../email/send";
 import {config} from "@/config/env";
 import {audit} from "./audit";
 import {can,type AdminRole} from "./roles";
@@ -50,6 +50,7 @@ export async function financialReport(q:ListQuery){
  const refunds=await d.select({currency:bookings.refundCurrency,amount:sql<string>`coalesce(sum(${bookings.refund}),0)::text`,count:count()}).from(bookings).where(and(where,sql`${bookings.refund} IS NOT NULL AND ${bookings.refundCurrency} IS NOT NULL`)).groupBy(bookings.refundCurrency);
  return {currencies:result,refunds}
 }
-export async function listEmail(page:number){const d=db();const [rows,[n]]=await d.batch([d.select({bookingId:emailEvents.bookingId,status:emailEvents.status,createdAt:emailEvents.createdAt}).from(emailEvents).orderBy(desc(emailEvents.createdAt)).limit(40).offset((page-1)*40),d.select({total:count()}).from(emailEvents)]);const c=config();return {rows,total:n.total,page,pageSize:40,configured:!!(c.RESEND_API_KEY&&c.EMAIL_FROM)}}
-export async function retryEmail(actor:string,id:string){const c=config();if(!c.RESEND_API_KEY||!c.EMAIL_FROM)throw new AppError("EMAIL_UNAVAILABLE",503);const [b]=await db().select().from(bookings).where(eq(bookings.id,id));if(!b||b.status!=="CONFIRMED"||b.paymentStatus!=="CONFIRMED"||!b.reference||!b.encryptedDetails)throw new AppError("SERVICE_UNAVAILABLE",409);const [ev]=await db().select().from(emailEvents).where(and(eq(emailEvents.bookingId,id),eq(emailEvents.status,"NEEDS_RETRY")));if(!ev)throw new AppError("SERVICE_UNAVAILABLE",409);const details=await unseal<any>(b.encryptedDetails);await audit(actor,"email.retry",id);await confirmation(id,details.contact.email,b.reference,details.language);return {ok:true}}
+export async function listEmail(page:number){const d=db();const [rows,[n]]=await d.batch([d.select({key:emailEvents.key,bookingId:emailEvents.bookingId,status:emailEvents.status,createdAt:emailEvents.createdAt}).from(emailEvents).orderBy(desc(emailEvents.createdAt)).limit(40).offset((page-1)*40),d.select({total:count()}).from(emailEvents)]);const c=config();return {rows,total:n.total,page,pageSize:40,configured:!!(c.RESEND_API_KEY&&c.EMAIL_FROM)}}
+export async function retryEmail(actor:string,id:string){const c=config();if(!c.RESEND_API_KEY||!c.EMAIL_FROM)throw new AppError("EMAIL_UNAVAILABLE",503);const [b]=await db().select().from(bookings).where(eq(bookings.id,id));if(!b||!["CONFIRMED","BOOKING_PENDING"].includes(b.status)||b.paymentStatus!=="CONFIRMED"||!b.reference||!b.encryptedDetails)throw new AppError("SERVICE_UNAVAILABLE",409);const ev=await db().select().from(emailEvents).where(and(eq(emailEvents.bookingId,id),eq(emailEvents.status,"NEEDS_RETRY")));if(!ev.length)throw new AppError("SERVICE_UNAVAILABLE",409);const details=await unseal<any>(b.encryptedDetails);await audit(actor,"email.retry",id);let sent=false;for(const e of ev){const kind=e.key.startsWith("payment/")?"payment":"confirmation";sent=await bookingNotification(b,details,kind)||sent}if(!sent)throw new AppError("EMAIL_UNAVAILABLE",503);return {ok:true}}
 export async function listAudit(page:number){const d=db();const [rows,[n]]=await d.batch([d.select().from(adminAudit).orderBy(desc(adminAudit.createdAt)).limit(40).offset((page-1)*40),d.select({total:count()}).from(adminAudit)]);return {rows,total:n.total,page,pageSize:40}}
+

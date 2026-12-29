@@ -1,3 +1,5 @@
+import {renderBookingEmail,type ReceiptBooking,type ReceiptDetails,type NotificationKind} from "./receipt";
+export type {ReceiptDetails} from "./receipt";
 import {config} from "@/config/env";
 import {AppError} from "../errors";
 import {db} from "@/database/db";
@@ -8,10 +10,12 @@ export async function sendEmail(to:string,subject:string,text:string,idempotency
  const r=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+c.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":idempotencyKey},body:JSON.stringify({from:c.EMAIL_FROM,to:[to],subject,text}),signal:AbortSignal.timeout(10000)});
  if(!r.ok)throw new AppError("EMAIL_UNAVAILABLE",503);
 }
-export async function confirmation(id:string,to:string,reference:string,language:string){
- const key="confirmation/"+id;
+export async function bookingNotification(b:ReceiptBooking,d:ReceiptDetails,kind:NotificationKind){
+ if(b.paymentStatus!=="CONFIRMED"||!["BOOKING_PENDING","CONFIRMED"].includes(b.status)||kind==="confirmation"&&b.status!=="CONFIRMED")return false;
+ const id=b.id,key=kind+"/"+id;
  const [event]=await db().insert(emailEvents).values({key,bookingId:id,status:"SENDING"}).onConflictDoUpdate({target:emailEvents.key,set:{status:"SENDING"},where:eq(emailEvents.status,"NEEDS_RETRY")}).returning();
- if(!event)return;
- try{await sendEmail(to,language==="ar"?"تأكيد حجز Nashmi Tickets":"Nashmi Tickets booking confirmed",language==="ar"?"تم تأكيد حجزك. الرقم المرجعي: "+reference:"Your booking is confirmed. Reference: "+reference,key);await db().update(emailEvents).set({status:"SENT"}).where(eq(emailEvents.key,key))}
- catch{await db().update(emailEvents).set({status:"NEEDS_RETRY"}).where(eq(emailEvents.key,key))}
+ if(!event)return false;
+ const message=renderBookingEmail(b,d,kind);
+ try{await sendEmail(d.contact.email,message.subject,message.text,key);await db().update(emailEvents).set({status:"SENT"}).where(eq(emailEvents.key,key));return true}
+ catch{await db().update(emailEvents).set({status:"NEEDS_RETRY"}).where(eq(emailEvents.key,key));return false}
 }

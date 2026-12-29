@@ -6,7 +6,7 @@ import {config} from "@/config/env";
 import {getSettings} from "../admin/settings";
 import {AppError} from "../errors";
 import {hash,seal,unseal} from "../security/session";
-import {confirmation} from "../email/send";
+import {bookingNotification,type ReceiptDetails} from "../email/send";
 import {provider} from "../providers/nuitee/client";
 import {flightPrice,money,policy,hotelFees,readOffer,normalizeBaggage,segment} from "../providers/nuitee/search";
 import type {CheckoutInput} from "../providers/nuitee/validation";
@@ -14,7 +14,7 @@ import type {OfferSummary,StoredOffer} from "../providers/nuitee/types";
 import {sameMoney,round} from "../pricing/money";
 import {readCatalog,reconcileCatalog,validateSelections,publicExtras,sameSelections,type ExtraState,type Selection} from "./ancillaries";
 type Row=typeof bookings.$inferSelect;
-type Details={contact:CheckoutInput["contact"];guests:CheckoutInput["guests"];language:string;inputHash?:string;ancillaries?:ExtraState};
+type Details=ReceiptDetails & {contact:CheckoutInput["contact"];guests:CheckoutInput["guests"];language:string;inputHash?:string;ancillaries?:ExtraState};
 function data(j:any){return Array.isArray(j.data)?j.data[0]:j.data}
 async function ensureEnabled(kind:string){const c=config(),{value:s}=await getSettings();if(!c.bookingAllowed||!(kind==="flights"?s.flights:kind==="hotels"?s.hotels:false))throw new AppError("SERVICE_UNAVAILABLE",409)}
 function ensureSettlement(){if(!config().bookingAllowed)throw new AppError("SERVICE_UNAVAILABLE",409)}
@@ -47,7 +47,7 @@ export async function prebook(input:CheckoutInput,owner:string){
  if(o.summary.kind==="flights"&&o.summary.passportRequired!==false&&input.passengers.some(p=>!p.documentNumber))throw new AppError("PASSPORT_REQUIRED",409);
  const inputHash=hash(JSON.stringify({contact:input.contact,guests:input.guests,passengers:input.passengers,language:input.language}));
  let id:string=randomUUID();let extrasVersion=0;const emailHash=hash("email:"+input.contact.email),offerKey=hash("offer:"+o.providerOfferId);
- let [created]=await db().insert(bookings).values({id,owner,emailHash,offerKey,kind:o.summary.kind,status:"PREBOOKING",price:String(o.summary.price.amount),currency:o.summary.price.currency,markup:String(o.markup),summary:o.summary,encryptedDetails:await seal({contact:input.contact,guests:input.guests,language:input.language,inputHash} satisfies Details)}).onConflictDoNothing().returning();
+ let [created]=await db().insert(bookings).values({id,owner,emailHash,offerKey,kind:o.summary.kind,status:"PREBOOKING",price:String(o.summary.price.amount),currency:o.summary.price.currency,markup:String(o.markup),summary:o.summary,encryptedDetails:await seal({contact:input.contact,guests:input.guests,passengers:input.passengers.map(({firstName,lastName})=>({firstName,lastName})),language:input.language,inputHash} satisfies Details)}).onConflictDoNothing().returning();
  if(!created){
   const [old]=await db().select().from(bookings).where(and(eq(bookings.owner,owner),eq(bookings.offerKey,offerKey))).limit(1);
   // Only unpaid sessions whose payment secret has never been exposed may be edited.
@@ -60,7 +60,7 @@ export async function prebook(input:CheckoutInput,owner:string){
   if(!(old.status==="EXTRAS_PENDING"&&old.paymentStatus==="NONE")&&!(old.status==="PAYMENT_PENDING"&&old.paymentStatus==="READY"))throw new AppError("BOOKING_IN_PROGRESS",409);
   // Take an atomic claim before replacing a prebook. The preceding secret is never issued.
   id=old.id;extrasVersion=(oldDetails.ancillaries?.version??0)+1;
-  [created]=await db().update(bookings).set({status:"PREBOOKING",paymentStatus:"NONE",paymentSecret:null,prebookId:null,transactionId:null,emailHash,summary:o.summary,price:String(o.summary.price.amount),currency:o.summary.price.currency,encryptedDetails:await seal({contact:input.contact,guests:input.guests,language:input.language,inputHash} satisfies Details),updatedAt:new Date()}).where(and(eq(bookings.id,id),eq(bookings.status,old.status),eq(bookings.paymentStatus,old.paymentStatus),eq(bookings.encryptedDetails,old.encryptedDetails))).returning();
+  [created]=await db().update(bookings).set({status:"PREBOOKING",paymentStatus:"NONE",paymentSecret:null,prebookId:null,transactionId:null,emailHash,summary:o.summary,price:String(o.summary.price.amount),currency:o.summary.price.currency,encryptedDetails:await seal({contact:input.contact,guests:input.guests,passengers:input.passengers.map(({firstName,lastName})=>({firstName,lastName})),language:input.language,inputHash} satisfies Details),updatedAt:new Date()}).where(and(eq(bookings.id,id),eq(bookings.status,old.status),eq(bookings.paymentStatus,old.paymentStatus),eq(bookings.encryptedDetails,old.encryptedDetails))).returning();
   if(!created)throw new AppError("BOOKING_IN_PROGRESS",409);
  }
  await event(created);
@@ -81,7 +81,7 @@ export async function prebook(input:CheckoutInput,owner:string){
   const flight=o.summary.kind==="flights";
   const catalogExpiry=Date.parse(r.servicesAttachable?.expiresAt??"");
   const ancillaries:ExtraState|undefined=flight?{options:readCatalog(r.servicesAttachable,price.currency,randomUUID),passengerTypes:[...input.passengers].sort((a,b)=>a.passengerType-b.passengerType).map(p=>p.passengerType),selected:[],version:extrasVersion,expiresAt:Number.isFinite(catalogExpiry)?catalogExpiry:undefined}:undefined;
-  const b=await patch(id,{encryptedDetails:await seal({contact:input.contact,guests:input.guests,language:input.language,inputHash,ancillaries} satisfies Details),prebookId:r.prebookId,transactionId:r.transactionId,paymentSecret:await seal(r.secretKey),price:String(price.amount),currency:price.currency,summary,status:flight?"EXTRAS_PENDING":"PAYMENT_PENDING",paymentStatus:flight?"NONE":"READY",expiresAt:new Date(Number.isFinite(expiry)?Math.min(expiry,Date.now()+9*60000):Date.now()+9*60000)});
+  const b=await patch(id,{encryptedDetails:await seal({contact:input.contact,guests:input.guests,passengers:input.passengers.map(({firstName,lastName})=>({firstName,lastName})),language:input.language,inputHash,ancillaries} satisfies Details),prebookId:r.prebookId,transactionId:r.transactionId,paymentSecret:await seal(r.secretKey),price:String(price.amount),currency:price.currency,summary,status:flight?"EXTRAS_PENDING":"PAYMENT_PENDING",paymentStatus:flight?"NONE":"READY",expiresAt:new Date(Number.isFinite(expiry)?Math.min(expiry,Date.now()+9*60000):Date.now()+9*60000)});
   return {...(flight?await extrasView(b):paymentView(b)),changed:!sameMoney(price,o.summary.price)||r.cancellationChanged===true||r.boardChanged===true};
  }catch(e){const [current]=await db().select().from(bookings).where(eq(bookings.id,id));if(current?.status==="PREBOOKING")await patch(id,{status:"PREBOOK_FAILED",encryptedDetails:null});throw e}
 }
@@ -149,19 +149,31 @@ export async function paymentSession(id:string,owner:string,revision?:string){
  return {secretKey:await unseal<string>(b.paymentSecret),publicKey:config().sandbox?"sandbox":"live"}
 }
 export function normalizeStatus(raw:any,kind:string){
- const status=String(raw?.status??raw?.bookingStatus??raw?.booking?.status??raw?.booking?.order?.status??"").toUpperCase();
+ const status=String(raw?.booking?.status??raw?.booking?.order?.status??raw?.status??raw?.bookingStatus??"").toUpperCase();
+ const payment=String(raw?.booking?.paymentStatus??raw?.paymentStatus??"").toLowerCase();
  const confirmed=["CONFIRMED","TICKETED"].includes(status);
- return {status:confirmed?"CONFIRMED":status==="CANCELLED"||status==="CANCELLED_WITH_CHARGES"?"CANCELLED":status==="FAILED"?"BOOKING_FAILED":"BOOKING_PENDING",paymentStatus:confirmed?"CONFIRMED":"VERIFYING",ticketStatus:kind==="flights"&&(status==="TICKETED"||(status==="CONFIRMED"&&!!(raw?.ticketData??raw?.booking?.ticketData)))?"TICKETED":"NOT_ISSUED"}
+ return {status:confirmed?"CONFIRMED":["CANCELLED","CANCELLED_WITH_CHARGES","CANCELED"].includes(status)?"CANCELLED":status==="FAILED"||(status==="CREATED"&&payment==="failed")?"BOOKING_FAILED":"BOOKING_PENDING",paymentStatus:payment==="completed"?"CONFIRMED":payment==="failed"?"PAYMENT_FAILED":payment==="not_required"?"NOT_REQUIRED":kind==="hotels"&&confirmed&&!payment?"CONFIRMED":"VERIFYING",ticketStatus:kind==="flights"&&(status==="TICKETED"||(status==="CONFIRMED"&&!!(raw?.ticketData??raw?.booking?.ticketData)))?"TICKETED":"NOT_ISSUED"}
 }
 async function applyProviderResult(b:Row,r:any){
  const status=normalizeStatus(r,b.kind);
  const providerId=r?.bookingId??r?.booking?.bookingId??b.providerId;
- // The authoritative book/get response must contain a real booking reference before confirmation.
- const reference=r?.airlineLocators?.[0]?.airlinePnr??r?.booking?.airlineLocators?.[0]?.airlinePnr??r?.hotelConfirmationCode??r?.bookingRef??r?.booking?.bookingRef??providerId??null;
+ const reference=r?.airlineLocators?.[0]?.airlinePnr??r?.booking?.airlineLocators?.[0]?.airlinePnr??r?.hotelConfirmationCode??r?.bookingRef??r?.booking?.bookingRef??b.reference??providerId??null;
  const confirmed=status.status==="CONFIRMED"&&typeof providerId==="string"&&reference;
- const changes=confirmed?status:{...status,status:status.status==="CONFIRMED"?"BOOKING_PENDING":status.status,paymentStatus:status.status==="CONFIRMED"?"VERIFYING":status.paymentStatus};
- const updated=await patch(b.id,{...changes,providerId:typeof providerId==="string"?providerId:b.providerId,reference:typeof reference==="string"?reference:b.reference,paymentSecret:null});
- if(confirmed&&b.encryptedDetails){const d=await unseal<Details>(b.encryptedDetails);await confirmation(updated.id,d.contact.email,String(reference),d.language)}
+ const changes={...status,status:status.status==="CONFIRMED"&&!confirmed?"BOOKING_PENDING":b.status==="CONFIRMED"&&status.status==="BOOKING_PENDING"?"CONFIRMED":status.status,paymentStatus:status.status==="CANCELLED"?"REFUND_PENDING":b.paymentStatus==="CONFIRMED"?"CONFIRMED":status.paymentStatus};
+ let details:Details|undefined;
+ if(b.encryptedDetails){
+  details=await unseal<Details>(b.encryptedDetails);
+  const passengers=r?.booking?.passengers??r?.passengers;
+  if(!details.passengers?.length&&Array.isArray(passengers)){
+   details.passengers=passengers.slice(0,30).filter((p:any)=>typeof p?.firstName==="string"&&typeof p?.lastName==="string").map((p:any)=>({firstName:p.firstName.slice(0,120),lastName:p.lastName.slice(0,120)}));
+  }
+ }
+ const [updated]=await db().update(bookings).set({...changes,providerId:typeof providerId==="string"?providerId:b.providerId,reference:typeof reference==="string"?reference:b.reference,paymentSecret:null,...(details?{encryptedDetails:await seal(details)}:{}),updatedAt:new Date()}).where(and(eq(bookings.id,b.id),eq(bookings.status,b.status),eq(bookings.paymentStatus,b.paymentStatus))).returning();
+ if(!updated){const [current]=await db().select().from(bookings).where(eq(bookings.id,b.id));return publicBooking(current)}
+ await event(updated);
+ if(updated.paymentStatus==="CONFIRMED"&&details&&["BOOKING_PENDING","CONFIRMED"].includes(updated.status)&&updated.reference){
+  try{await bookingNotification(updated,details,updated.status==="CONFIRMED"?"confirmation":"payment")}catch{/* Email failure must never reverse payment or booking state. */}
+ }
  return publicBooking(updated);
 }
 export async function finalize(id:string,owner:string){
@@ -177,15 +189,15 @@ export async function finalize(id:string,owner:string){
   if(!b.prebookId||!b.transactionId||!b.encryptedDetails)throw new AppError("NOT_CONFIGURED",503);
   const d=await unseal<Details>(b.encryptedDetails);
   const r=b.kind==="flights"?data(await provider("/flights/bookings",{prebookId:b.prebookId,clientReference:b.id,customTags:{NASHMI_ID:b.id},payment})):data(await provider("/rates/book",{prebookId:b.prebookId,clientReference:b.id,holder:{firstName:d.contact.firstName,lastName:d.contact.lastName,email:d.contact.email},guests:d.guests.map(g=>({...g,email:d.contact.email})),payment},{bookingHost:true}));
-  return await applyProviderResult(b,r)
- }catch{const pending=await patch(id,{status:"BOOKING_PENDING",paymentStatus:"VERIFYING",paymentSecret:null});return publicBooking(pending)}
+  return await applyProviderResult(claimed,r)
+ }catch{await db().update(bookings).set({paymentSecret:null}).where(and(eq(bookings.id,id),eq(bookings.status,"BOOKING_PENDING"),eq(bookings.paymentStatus,"VERIFYING")));return publicBooking(await ownedBooking(id,owner))}
 }
 export async function refresh(id:string,owner:string,emailHash?:string){
  const b=await ownedBooking(id,owner,emailHash);return reconcile(b)
 }
 // Reconciliation only reads existing provider bookings; it never creates another charge or booking.
 export async function reconcile(b:Row){
- if(!["BOOKING_PENDING","CANCEL_PENDING"].includes(b.status))return publicBooking(b);
+ if(!["BOOKING_PENDING","CANCEL_PENDING"].includes(b.status)&&!(b.status==="CONFIRMED"&&b.paymentStatus==="VERIFYING"))return publicBooking(b);
  let pid=b.providerId;
  if(!pid&&b.status==="BOOKING_PENDING"){
   const q=b.kind==="flights"?"/flights/bookings?"+new URLSearchParams({customTags:"NASHMI_ID:"+b.id}):"/bookings?"+new URLSearchParams({clientReference:b.id});
