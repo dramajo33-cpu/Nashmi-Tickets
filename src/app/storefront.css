@@ -136,3 +136,42 @@ html[data-theme=dark] .nt-storefront .warning{background:#3a3120;color:#ffe3a2}
  .nt-calendar-nav button{font-size:12px;padding:8px 10px}.nt-calendar-month{font-size:18px;margin:9px 0 3px}
  .nt-calendar-days{gap:3px}.nt-calendar-days button{height:47px}.nt-calendar-days button b{font-size:17px}}
 @media(max-width:350px){.nt-storefront .brand-word{font-size:12px}.nt-storefront .logo-mark{width:25px;height:25px}.nt-storefront .nav-wrap{padding-inline:7px}.nt-storefront .header-controls{gap:3px}.nt-storefront .theme-toggle,.nt-storefront .menu-toggle{width:30px;min-width:30px}.nt-search-card .tab{font-size:14px}.nt-search-card .tab svg{width:18px}.nt-storefront .nt-search-card{padding-inline:12px}.nt-search-card .location-trigger b{font-size:12px}.nt-date-trigger b{font-size:12px}.nt-calendar-days button{height:43px}}
+/* Flight review and pre-payment baggage */
+.nt-storefront .checkout-modal{width:min(770px,100%);border:1px solid var(--line);border-radius:22px}
+.checkout-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding-block:18px 3px}
+.checkout-steps>div{display:grid;justify-items:center;gap:7px;position:relative;color:var(--muted)}
+.checkout-steps>div:not(:last-child)::after{content:"";position:absolute;inset-inline-start:calc(50% + 17px);width:calc(100% - 34px);height:2px;top:15px;background:var(--line)}
+.checkout-steps span{width:31px;height:31px;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;background:var(--field)}
+.checkout-steps .active span{background:var(--accent);border-color:var(--accent);color:white}
+.checkout-steps .done span{background:var(--soft);border-color:var(--green);color:var(--green)}
+.checkout-steps .active small{font-weight:800;color:var(--green)}
+.checkout-steps small{font-size:12px}
+.flight-details,.flight-extras{display:grid;gap:13px;min-width:0;width:100%}
+.flight-details h3,.flight-extras h3{display:flex;align-items:center;gap:9px;margin:12px 0 0;font-size:19px;color:var(--ink)}
+.flight-details h3 svg,.flight-extras h3 svg{color:var(--green);flex-shrink:0}
+.itinerary-group{border:1px solid var(--line);border-radius:14px;padding:13px;background:var(--field)}
+.itinerary-group h4,.extras-passenger h4{font-size:14px;color:var(--green);padding-bottom:10px}
+.segment-card{background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:13px}
+.segment-airline{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px}
+.segment-airline svg{color:var(--green)}.segment-airline small{margin-inline-start:auto;display:flex;align-items:center;gap:4px;color:var(--muted)}
+.segment-times{display:grid;grid-template-columns:minmax(0,1fr) minmax(40px,1fr) minmax(0,1fr);align-items:center;gap:10px;margin-top:12px}
+.segment-times>div:not(.segment-rail){display:grid;gap:4px;text-align:center}
+.segment-times b{font-size:26px;line-height:1.2}.segment-times small{font-size:11px;color:var(--muted)}
+.segment-rail{height:1px;background:var(--line);display:grid;place-items:center;position:relative;color:var(--green)}
+.segment-rail svg{position:absolute;background:var(--surface)}[dir=rtl] .segment-rail svg{transform:scaleX(-1)}
+.connection-label{font-size:12px;text-align:center;padding:11px 3px;color:var(--muted)}
+.allowances{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px}
+.allowance{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);background:var(--field);padding:12px;border-radius:11px;font-size:13px}
+.allowance svg{color:var(--green);flex-shrink:0}.allowance p,.allowance small{color:var(--muted);display:block;font-size:12px;margin-top:4px}
+.fare-condition,.details-note,.no-bag-options{display:flex;gap:10px;align-items:center;background:var(--soft);border:1px solid var(--line);border-radius:11px;padding:12px;font-size:13px;color:var(--ink);line-height:1.65}
+.fare-condition svg,.no-bag-options svg{color:var(--green);flex-shrink:0}
+.fare-options{display:grid;gap:8px}.fare-option{display:flex;text-align:start;justify-content:space-between;align-items:center;gap:12px;border:1px solid var(--line);background:var(--field);border-radius:12px;padding:12px;color:var(--ink);font-size:13px}.fare-option:hover{border-color:var(--green)}.fare-option strong{color:var(--green);white-space:nowrap}
+.back-details{margin-bottom:13px}
+.extras-passenger{border:1px solid var(--line);border-radius:13px;padding:13px;background:var(--field)}
+.bag-option{display:flex;gap:9px;justify-content:space-between;align-items:center;padding:13px 0;border-top:1px solid var(--line)}
+.bag-option>div:first-child{min-width:0;display:grid;gap:4px;overflow-wrap:anywhere}
+.bag-option small{color:var(--muted);font-size:12px}.bag-option strong{color:var(--green)}
+.bag-stepper{display:flex;align-items:center;gap:7px;flex-shrink:0}.bag-stepper button{width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--line);background:var(--surface);border-radius:10px;color:var(--green)}.bag-stepper button:disabled{opacity:.35}.bag-stepper span{width:18px;text-align:center;font-weight:700}
+.extras-total{display:flex;justify-content:space-between;align-items:center;padding:15px;border-radius:11px;background:var(--soft)}.extras-total strong{font-size:22px;color:var(--green)}.extras-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}.saved-bags{display:flex;align-items:center;gap:8px;color:var(--green);font-size:13px}
+.flight-details .primary,.flight-extras .primary{display:flex;justify-content:center;align-items:center;gap:10px;min-height:48px}
+@media(max-width:500px){.nt-storefront .checkout-modal{padding:14px;border-radius:17px}.checkout-steps small{font-size:11px}.flight-details h3,.flight-extras h3{font-size:17px}.segment-times b{font-size:22px}.segment-card,.itinerary-group{padding:10px}.allowances{grid-template-columns:1fr}.bag-stepper button{width:32px;height:32px}.bag-option{font-size:13px}.extras-total strong{font-size:19px}}

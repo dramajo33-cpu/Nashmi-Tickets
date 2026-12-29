@@ -1,4 +1,5 @@
 import {z} from "zod";
+import {selectionSchema} from "@/server/booking/ancillaries";
 import {searchSchema,checkoutSchema} from "@/server/providers/nuitee/validation";
 import {search} from "@/server/providers/nuitee/search";
 import {airports,countries,cities} from "@/server/providers/nuitee/destinations";
@@ -6,7 +7,7 @@ import {AppError,errorResponse} from "@/server/errors";
 import {authorizePreview,previewAuthorized,session,customerIdentity,checkOrigin,hash} from "@/server/security/session";
 import {limit} from "@/server/security/rate-limit";
 import {exchangeRates} from "@/server/pricing/fx";
-import {prebook,paymentSession,finalize,listBookings,ownedBooking,publicBooking,verifyOffer,cancelQuote,cancel,refresh,reconcile} from "@/server/booking/service";
+import {prebook,paymentSession,finalize,listBookings,ownedBooking,publicBooking,verifyOffer,cancelQuote,cancel,refresh,reconcile,getExtras,updateExtras,confirmExtras} from "@/server/booking/service";
 import {requestCode,verifyCode} from "@/server/security/customer";
 import {config} from "@/config/env";
 import {adminRoute} from "@/server/admin/routes";
@@ -37,6 +38,9 @@ async function dispatch(req:Request,context:{params:Promise<{path:string[]}>}){
   if(path==="search"&&m==="POST"){await limit("search:"+owner,8,60);const query=parse(searchSchema,await input(req));const {offers}=await search(query,owner);return ok({offers})}
   if(path==="verify"&&m==="POST"){const {offerToken}=parse(z.object({offerToken:z.string().max(20000)}),await input(req));return ok(await verifyOffer(offerToken,owner))}
   if(path==="checkout"&&m==="POST"){await limit("checkout:"+owner,5,300);return ok(await prebook(parse(checkoutSchema,await input(req)),owner))}
+  if(path==="flight-extras"&&m==="POST"){const {bookingId}=parse(z.object({bookingId:id}),await input(req));return ok(await getExtras(bookingId,owner))}
+  if(path==="flight-extras-update"&&m==="POST"){await limit("extras:"+owner,8,300);const b=parse(z.object({bookingId:id,version:z.number().int().nonnegative(),selected:selectionSchema}),await input(req));return ok(await updateExtras(b.bookingId,owner,b.version,b.selected))}
+  if(path==="flight-extras-confirm"&&m==="POST"){const b=parse(z.object({bookingId:id,version:z.number().int().nonnegative()}),await input(req));return ok(await confirmExtras(b.bookingId,owner,b.version))}
   if(path==="payment"&&m==="POST"){const {bookingId}=parse(z.object({bookingId:id}),await input(req));return ok(await paymentSession(bookingId,owner))}
   if(path==="finalize"&&m==="POST"){const {bookingId}=parse(z.object({bookingId:id}),await input(req));return ok(await finalize(bookingId,owner))}
   if(path==="bookings"&&m==="GET")return ok({bookings:await listBookings(owner,customer?.emailHash)});

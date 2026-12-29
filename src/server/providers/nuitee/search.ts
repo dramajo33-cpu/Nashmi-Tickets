@@ -3,9 +3,9 @@ import {AppError} from "../../errors";
 import {provider} from "./client";
 import {seal,unseal} from "../../security/session";
 import type {SearchInput} from "./validation";
-import type {Offer,OfferSummary,StoredOffer,Segment} from "./types";
+import type {Offer,OfferSummary,StoredOffer,Segment,BaggageAllowance} from "./types";
 import {type Money} from "@/server/pricing/money";
-const safe=(x:unknown)=>typeof x==="string"?x.replace(/nuit[ée]e(?:\s+air)?/gi,"").trim().slice(0,250):"";
+export const safe=(x:unknown)=>typeof x==="string"?x.replace(/nuit[ée]e(?:\s+air)?/gi,"").trim().slice(0,250):"";
 export function money(amount:unknown,currency:unknown):Money{
  if(typeof amount!=="number"||!Number.isFinite(amount)||amount<0||typeof currency!=="string"||!/^[A-Z]{3}$/.test(currency))throw new AppError("PRICE_UNAVAILABLE",409);
  return {amount,currency}
@@ -13,7 +13,11 @@ export function money(amount:unknown,currency:unknown):Money{
 export function flightPrice(j:any){return money(j?.pricing?.display?.total,j?.pricing?.display?.currency)}
 export function policy(rates:any[]){return rates.map(r=>({tag:String(r.cancellationPolicies?.refundableTag??""),rules:(r.cancellationPolicies?.cancelPolicyInfos??[]).map((p:any)=>({cancelTime:String(p.cancelTime??""),amount:Number(p.amount??p.penaltyAmount??NaN),currency:String(p.currency??"")})).filter((p:any)=>Number.isFinite(p.amount)&&/^[A-Z]{3}$/.test(p.currency))}))}
 export function hotelFees(rates:any[]){return rates.flatMap(r=>(r.retailRate?.taxesAndFees??[]).filter((f:any)=>Number.isFinite(f.amount)).map((f:any)=>({amount:f.amount,currency:String(f.currency??""),included:f.included===true,description:safe(f.description)})))}
-export function segment(s:any):Segment{return {origin:safe(s.originCode),destination:safe(s.destinationCode),departure:safe(s.departureTime),arrival:safe(s.arrivalTime),carrier:safe(s.carrier?.marketingName)||safe(s.carrier?.marketingCode),flight:safe(s.carrier?.marketingCode)+safe(s.flight?.marketingNumber),direction:safe(s.direction),minutes:Number(s.duration?.minutes??0)}}
+export function segment(s:any):Segment{return {origin:safe(s.originCode),destination:safe(s.destinationCode),departure:safe(s.departureTime),arrival:safe(s.arrivalTime),carrier:safe(s.carrier?.marketingName)||safe(s.carrier?.marketingCode),flight:safe(s.carrier?.marketingCode)+safe(s.flight?.marketingNumber),direction:safe(s.direction),segmentKey:safe(s.segmentKey)||undefined,minutes:Number(s.duration?.minutes??0)}}
+export function normalizeBaggage(raw:unknown):BaggageAllowance[]|undefined{
+ if(!Array.isArray(raw))return undefined;
+ return raw.filter(b=>b&&typeof b.bagType==="string").map(b=>({type:safe(b.bagType),pieces:Number.isInteger(b.pieces)&&b.pieces>=0?b.pieces:undefined,weight:typeof b.weightKg==="number"&&b.weightKg>=0&&Number.isFinite(b.weightKg)?b.weightKg:undefined,passengerType:safe(b.passengerType)||undefined,segmentKeys:Array.isArray(b.segmentKeys)?b.segmentKeys.map(safe).filter(Boolean):undefined}));
+}
 async function token(offerId:string,summary:OfferSummary,input:SearchInput,owner:string,markup:number,expiration?:string):Promise<Offer>{
  const providerExpiry=Date.parse(expiration??"");const expires=Math.min(Date.now()+9*60_000,Number.isFinite(providerExpiry)?providerExpiry:Infinity);
  const payload:StoredOffer={providerOfferId:offerId,summary,input,owner,expires,markup};return {summary,token:await seal(payload)}
@@ -35,7 +39,7 @@ async function collect(input:SearchInput,c:Awaited<ReturnType<typeof getSettings
    const segs=(j.segments??[]).map(segment);
    if(!segs.length)continue;
    for(const o of j.offers??[]){try{
-    const price=flightPrice(o);const summary:OfferSummary={kind:"flights",title:segs[0].carrier,subtitle:input.origin+" → "+input.destination,date:input.date,endDate:input.returnDate,price,segments:segs,minutes:j.totalDuration?.minutes,stops:Math.max(0,segs.length-legs.length),refundable:typeof o.terms?.refundable==="boolean"?o.terms.refundable:null,baggage:(o.baggage?.included??[]).map((b:any)=>({type:safe(b.bagType),pieces:Number(b.pieces??0),weight:b.weightKg}))};
+    const price=flightPrice(o);const summary:OfferSummary={kind:"flights",title:segs[0].carrier,subtitle:input.origin+" → "+input.destination,date:input.date,endDate:input.returnDate,price,segments:segs,minutes:j.totalDuration?.minutes,stops:Math.max(0,segs.length-legs.length),refundable:typeof o.terms?.refundable==="boolean"?o.terms.refundable:null,baggage:normalizeBaggage(o.baggage?.included)};
     if(o.offerId)out.push({id:o.offerId,summary,expiration:o.expiration})
    }catch{/* malformed/incomplete rate not sellable */}}
   }
