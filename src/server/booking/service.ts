@@ -1,3 +1,5 @@
+import {quoteCancellation,requestCancellation,reconcileCancellation} from "./cancellation";
+export {hotelRefund} from "./cancellation-model";
 import {randomUUID} from "node:crypto";
 import {and,eq,or,desc,sql} from "drizzle-orm";
 import {db} from "@/database/db";
@@ -18,7 +20,7 @@ type Details=ReceiptDetails & {contact:CheckoutInput["contact"];guests:CheckoutI
 function data(j:any){return Array.isArray(j.data)?j.data[0]:j.data}
 async function ensureEnabled(kind:string){const c=config(),{value:s}=await getSettings();if(!c.bookingAllowed||!(kind==="flights"?s.flights:kind==="hotels"?s.hotels:false))throw new AppError("SERVICE_UNAVAILABLE",409)}
 function ensureSettlement(){if(!config().bookingAllowed)throw new AppError("SERVICE_UNAVAILABLE",409)}
-export function publicBooking(b:Row){return {id:b.id,kind:b.kind,status:b.status,paymentStatus:b.paymentStatus,ticketStatus:b.ticketStatus,reference:b.reference,price:{amount:Number(b.price),currency:b.currency},summary:b.summary,refund:b.refund===null?null:{amount:Number(b.refund),currency:b.refundCurrency},expiresAt:b.expiresAt,createdAt:b.createdAt,paymentRevision:b.transactionId?hash("payment:"+b.transactionId):undefined}}
+export function publicBooking(b:Row){return {id:b.id,kind:b.kind,status:b.status,paymentStatus:b.paymentStatus,ticketStatus:b.ticketStatus,reference:b.reference,price:{amount:Number(b.price),currency:b.currency},summary:b.summary,cancellation:b.cancellationDetails,refund:b.refund===null?null:{amount:Number(b.refund),currency:b.refundCurrency},expiresAt:b.expiresAt,createdAt:b.createdAt,paymentRevision:b.transactionId?hash("payment:"+b.transactionId):undefined}}
 async function event(b:Row){await db().insert(bookingEvents).values({id:randomUUID(),bookingId:b.id,status:b.status,paymentStatus:b.paymentStatus})}
 async function patch(id:string,values:Partial<typeof bookings.$inferInsert>){const [b]=await db().update(bookings).set({...values,updatedAt:new Date()}).where(eq(bookings.id,id)).returning();await event(b);return b}
 export async function ownedBooking(id:string,owner:string,emailHash?:string){
@@ -197,7 +199,8 @@ export async function refresh(id:string,owner:string,emailHash?:string){
 }
 // Reconciliation only reads existing provider bookings; it never creates another charge or booking.
 export async function reconcile(b:Row){
- if(!["BOOKING_PENDING","CANCEL_PENDING"].includes(b.status)&&!(b.status==="CONFIRMED"&&b.paymentStatus==="VERIFYING"))return publicBooking(b);
+ if(["CANCEL_PENDING","CANCELLED"].includes(b.status))return publicBooking(await reconcileCancellation(b));
+ if(!["BOOKING_PENDING"].includes(b.status)&&!(b.status==="CONFIRMED"&&b.paymentStatus==="VERIFYING"))return publicBooking(b);
  let pid=b.providerId;
  if(!pid&&b.status==="BOOKING_PENDING"){
   const q=b.kind==="flights"?"/flights/bookings?"+new URLSearchParams({customTags:"NASHMI_ID:"+b.id}):"/bookings?"+new URLSearchParams({clientReference:b.id});
@@ -212,47 +215,8 @@ export async function reconcile(b:Row){
  if(b.status==="CANCEL_PENDING"&&normalizeStatus(r,b.kind).status!=="CANCELLED")return publicBooking(b);
  return applyProviderResult(b,r);
 }
-export function hotelRefund(price:number,currency:string,p:any[],now=Date.now()):number|null{
- if(!p.length)return null;
- let penalty=0;
- for(const x of p){
-  if(!["RFN","NRFN"].includes(x.tag))return null;
-  if(!x.rules.length){if(x.tag==="NRFN")return 0;continue}
-  const parsed=x.rules.map((r:any)=>({time:Date.parse(r.cancelTime.replace(" ","T")+(/Z$|[+-]\d\d:\d\d$/.test(r.cancelTime)?"":"Z")),amount:r.amount,currency:r.currency})).sort((a:any,b:any)=>b.time-a.time);
-  if(parsed.some((r:any)=>!Number.isFinite(r.time)||r.currency!==currency||!Number.isFinite(r.amount)))return null;
-  penalty+=parsed.find((r:any)=>r.time<=now)?.amount??0;
- }
- return round(Math.max(0,price-penalty),currency)
-}
-export async function cancelQuote(id:string,owner:string,emailHash?:string){
- const b=await ownedBooking(id,owner,emailHash);if(b.status!=="CONFIRMED"||!b.providerId)throw new AppError("OFFER_UNAVAILABLE",409);
- let quote:any;
- if(b.kind==="flights"){
-  const r=await provider("/flights/bookings/"+encodeURIComponent(b.providerId)+"/cancellations");const items=Array.isArray(r.data)?r.data:[];
-  if(!items.length||items.some((x:any)=>!["confirmed","estimated"].includes(x.confidence)||typeof x.refund?.display?.amount!=="number"||x.refund.display.currency!==b.currency||!Number.isFinite(Date.parse(x.expiresAt))))throw new AppError("QUOTE_UNAVAILABLE",409);
-  quote={refund:{amount:items.reduce((a:number,x:any)=>a+x.refund.display.amount,0),currency:b.currency},expiresAt:Math.min(...items.map((x:any)=>Date.parse(x.expiresAt)),Date.now()+300000),estimated:true};
- }else{
-  const r=data(await provider("/bookings/"+encodeURIComponent(b.providerId)));const rooms=r?.bookedRooms??r?.rooms??[];
-  const policies=rooms.length?policy(rooms.map((x:any)=>({cancellationPolicies:x.cancellationPolicies??x.rate?.cancellationPolicies}))):[];
-  const amount=hotelRefund(Number(b.price),b.currency,policies);
-  if(amount===null)throw new AppError("QUOTE_UNAVAILABLE",409);
-  quote={refund:{amount,currency:b.currency},expiresAt:Date.now()+180000,estimated:true};
- }
- if(quote.expiresAt<=Date.now())throw new AppError("QUOTE_UNAVAILABLE",409);
- const token=randomUUID();await db().insert(cancellationQuotes).values({bookingId:id,quote,token:hash(token),expiresAt:new Date(quote.expiresAt)}).onConflictDoUpdate({target:cancellationQuotes.bookingId,set:{quote,token:hash(token),expiresAt:new Date(quote.expiresAt)}});
- return {...quote,token}
-}
+export async function cancelQuote(id:string,owner:string,emailHash?:string){return quoteCancellation(await ownedBooking(id,owner,emailHash))}
 export async function cancel(id:string,token:string,owner:string,emailHash?:string){
- const b=await ownedBooking(id,owner,emailHash);ensureSettlement();
- const [q]=await db().select().from(cancellationQuotes).where(eq(cancellationQuotes.bookingId,id));if(!q||q.token!==hash(token)||q.expiresAt.getTime()<Date.now()||!b.providerId)throw new AppError("QUOTE_UNAVAILABLE",409);
- const [claim]=await db().update(bookings).set({status:"CANCEL_PENDING",updatedAt:new Date()}).where(and(eq(bookings.id,id),eq(bookings.status,"CONFIRMED"))).returning();if(!claim)return publicBooking(await ownedBooking(id,owner,emailHash));
- await event(claim);
- try{
-  const r=data(await (b.kind==="flights"?provider("/flights/bookings/"+encodeURIComponent(b.providerId)+"/cancellations",{},{}):provider("/bookings/"+encodeURIComponent(b.providerId),undefined,{bookingHost:true,method:"PUT"})));
-  const state=String(r?.status??"").toUpperCase();const final=["CANCELLED","CANCELLED_WITH_CHARGES","CANCELED"].includes(state);
-  const refund=r?.refundedAmount??r?.refundAmount??r?.refund?.display?.amount;
-  // Record only explicitly reported refund amount; settlement is not assumed.
-  return publicBooking(await patch(id,{status:final?"CANCELLED":"CANCEL_PENDING",paymentStatus:final?"REFUND_PENDING":b.paymentStatus,refund:typeof refund==="number"?String(refund):null,refundCurrency:typeof refund==="number"?(r?.currency??r?.refund?.display?.currency??b.currency):null}))
- }catch{return publicBooking(await ownedBooking(id,owner,emailHash))}
+ const result=await requestCancellation(await ownedBooking(id,owner,emailHash),token);
+ return "booking" in result&&result.booking?publicBooking(result.booking):result;
 }
-

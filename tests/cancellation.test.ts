@@ -1,0 +1,35 @@
+import {describe,it,expect,vi,beforeAll,afterAll} from "vitest";
+import {PGlite} from "@electric-sql/pglite";
+import {drizzle} from "drizzle-orm/pglite";
+import {readFileSync} from "node:fs";
+import {randomUUID} from "node:crypto";
+import {flightQuote,cancellationOutcome,initialDetails,sameQuote,hotelRefund} from "../src/server/booking/cancellation-model";
+import * as schema from "../src/database/schema";
+const mock=vi.hoisted(()=>({db:null as any,provider:vi.fn(),notify:vi.fn()}));
+vi.mock("@/database/db",()=>({db:()=>mock.db}));
+vi.mock("@/config/env",()=>({config:()=>({bookingAllowed:true,sandbox:true})}));
+vi.mock("../src/server/providers/nuitee/client",()=>({provider:mock.provider}));
+vi.mock("../src/server/email/cancellation",()=>({notifyCancellation:mock.notify}));
+vi.mock("../src/server/security/session",()=>({hash:(s:string)=>s}));
+import {quoteCancellation,requestCancellation,reconcileCancellation} from "../src/server/booking/cancellation";
+const paid={amount:100,currency:"JOD"};
+function quote(n=80,fee=20){return {confidence:"estimated",expiresAt:new Date(Date.now()+300000).toISOString(),isRefundable:n>0,isVoidable:false,refund:{display:{amount:n,currency:"JOD"}},penalty:{display:{amount:fee,currency:"JOD"}},destination:"original_payment"}}
+describe("cancellation quotes",()=>{
+ it.each([[100,0,"full"],[80,20,"partial"],[0,100,"none"]] as const)("classifies %s", (n,f,k)=>expect(flightQuote([quote(n,f)],paid)?.eligibility).toBe(k));
+ it("rejects duplicated, unknown, currency mismatched and impossible quotes",()=>{expect(flightQuote([quote(),quote()],paid)).toBeNull();expect(flightQuote([{...quote(),confidence:"unknown"}],paid)).toBeNull();expect(flightQuote([quote(101,0)],paid)).toBeNull();expect(flightQuote([{...quote(),refund:{display:{amount:80,currency:"USD"}}}],paid)).toBeNull()});
+ it("compares jsonb reordered keys and ignores replaced expiry",()=>{const q=flightQuote([quote()],paid)!;expect(sameQuote(JSON.parse(JSON.stringify(q,Object.keys(q).concat(["amount","currency"]).sort())),{...q,expiresAt:q.expiresAt+1})).toBe(true)});
+ it("cannot infer mixed hotel refund",()=>expect(hotelRefund(100,"USD",[{tag:"NRFN",rules:[]},{tag:"RFN",rules:[]}])).toBeNull());
+ it("zero placeholder is not proof of no refund",()=>{const r=cancellationOutcome({booking:{status:"CANCELLED_WITH_CHARGES",cancellation:{refund_amount:0,cancellation_fee:0,currency:"JOD"}}},paid,initialDetails(null),"flights");expect(r.paymentStatus).toBe("REFUND_REVIEW");expect(r.details.final?.refund).toBeNull()});
+ it("confirmed amount is not settlement",()=>{const r=cancellationOutcome({status:"CANCELLED",refund_amount:80,cancellation_fee:20,currency:"JOD",destination:"original_payment"},paid,initialDetails(null),"flights");expect(r.paymentStatus).toBe("REFUND_PENDING");expect(r.details.final?.refund?.amount).toBe(80);expect(cancellationOutcome({status:"CANCELLED",refund_amount:0,cancellation_fee:0,currency:"JOD"},paid,r.details,"flights").details.final?.refund?.amount).toBe(80)});
+ it("only final fee covering payment permits zero refund",()=>expect(cancellationOutcome({status:"CANCELLED",refund_amount:0,cancellation_fee:100,currency:"JOD"},paid,initialDetails(null),"flights").paymentStatus).toBe("NO_REFUND"));
+ it("pending provider status ignores provisional amounts",()=>expect(cancellationOutcome({status:"CONFIRMED",refund_amount:0,currency:"JOD"},paid,initialDetails(null),"flights").status).toBe("CANCEL_PENDING"));
+});
+let client:PGlite;
+beforeAll(async()=>{client=new PGlite();await client.exec(readFileSync("migrations/0001_init.sql","utf8"));await client.exec(readFileSync("migrations/0004_cancellations.sql","utf8"));mock.db=drizzle(client,{schema})},30000);
+afterAll(async()=>{await client.close()});
+async function booking(){const id=randomUUID();const [b]=await mock.db.insert(schema.bookings).values({id,owner:id,emailHash:id,offerKey:id,kind:"flights",status:"CONFIRMED",paymentStatus:"CONFIRMED",price:"100",currency:"JOD",markup:"0",providerId:id,summary:{}}).returning();return b}
+describe("atomic cancellation workflow",()=>{
+ it("a changed quote needs new consent and never cancels",async()=>{mock.provider.mockReset();mock.provider.mockResolvedValueOnce({data:[quote()]}).mockResolvedValueOnce({data:[quote(70,30)]});const b=await booking(),q=await quoteCancellation(b),r=await requestCancellation(b,q.token);expect(r.quoteChanged).toBe(true);expect(mock.provider).toHaveBeenCalledTimes(2);expect(mock.provider.mock.calls.every(c=>!c[2]?.method)).toBe(true)});
+ it("concurrent confirmation calls provider cancellation only once",async()=>{mock.provider.mockReset();mock.provider.mockImplementation(async(_path,_body,opts)=>opts?.method==="POST"?{data:{status:"CANCELLED",refund_amount:80,cancellation_fee:20,currency:"JOD",destination:"original_payment"}}:{data:[quote()]});const b=await booking(),q=await quoteCancellation(b);await Promise.all([requestCancellation(b,q.token),requestCancellation(b,q.token)]);expect(mock.provider.mock.calls.filter(c=>c[2]?.method==="POST")).toHaveLength(1);const [row]=await client.query<any>("SELECT status,payment_status,refund FROM bookings WHERE id=$1",[b.id]).then(x=>x.rows);expect(row.status).toBe("CANCELLED");expect(row.payment_status).toBe("REFUND_PENDING")});
+ it("ambiguous response never retries POST",async()=>{mock.provider.mockReset();mock.provider.mockImplementation(async(_path,_body,opts)=>{if(opts?.method==="POST")throw Error("timeout");return {data:[quote()]}});const b=await booking(),q=await quoteCancellation(b);const result=await requestCancellation(b,q.token);expect(result.booking?.status).toBe("CANCEL_PENDING");await requestCancellation(result.booking!,q.token);expect(mock.provider.mock.calls.filter(c=>c[2]?.method==="POST")).toHaveLength(1);await client.query("UPDATE bookings SET cancellation_check_at=now()-interval '1 second' WHERE id=$1",[b.id]);mock.provider.mockResolvedValue({data:{booking:{status:"CANCELLED",cancellation:{refund_amount:80,cancellation_fee:20,currency:"JOD",destination:"original_payment"}}}});const r=await reconcileCancellation(result.booking!);expect(r.paymentStatus).toBe("REFUND_PENDING")});
+});

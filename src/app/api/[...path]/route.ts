@@ -1,3 +1,4 @@
+import {cancellationWebhook} from "@/server/booking/webhook";
 import {z} from "zod";
 import {selectionSchema} from "@/server/booking/ancillaries";
 import {searchSchema,checkoutSchema} from "@/server/providers/nuitee/validation";
@@ -23,6 +24,7 @@ function parse<T>(schema:z.ZodType<T>,raw:unknown){const result=schema.safeParse
 async function dispatch(req:Request,context:{params:Promise<{path:string[]}>}){
  try{
   const path=(await context.params).path.join("/");const m=req.method;
+  if(path==="nuitee-webhook"&&m==="POST")return ok(await cancellationWebhook(req));
   if(m==="POST")checkOrigin(req);
   if(path==="access"&&m==="POST"){const body=parse(z.object({code:z.string().min(1).max(200)}),await input(req));await limit("access:"+(req.headers.get("cf-connecting-ip")??"local"),10,300);await authorizePreview(body.code);return ok({ok:true})}
   if(!await previewAuthorized())throw new AppError("ACCESS_DENIED",403);
@@ -49,7 +51,7 @@ async function dispatch(req:Request,context:{params:Promise<{path:string[]}>}){
   if(path==="booking"&&m==="GET"){const bookingId=parse(id,new URL(req.url).searchParams.get("id"));return ok(publicBooking(await ownedBooking(bookingId,owner,customer?.emailHash)))}
   if(path==="refresh"&&m==="POST"){const {bookingId}=parse(z.object({bookingId:id}),await input(req));return ok(await refresh(bookingId,owner,customer?.emailHash))}
   if(path==="cancel-quote"&&m==="POST"){const {bookingId}=parse(z.object({bookingId:id}),await input(req));return ok(await cancelQuote(bookingId,owner,customer?.emailHash))}
-  if(path==="cancel"&&m==="POST"){const {bookingId,token}=parse(z.object({bookingId:id,token:z.uuid()}),await input(req));return ok(await cancel(bookingId,token,owner,customer?.emailHash))}
+  if(path==="cancel"&&m==="POST"){const {bookingId,token}=parse(z.object({bookingId:id,token:z.uuid(),confirm:z.literal(true)}),await input(req));return ok(await cancel(bookingId,token,owner,customer?.emailHash))}
   if(path==="otp"&&m==="POST"){await limit("otp:"+owner,3,300);const b=parse(z.object({email:z.email().transform(s=>s.toLowerCase()),language:z.enum(["ar","en"])}),await input(req));await requestCode(b.email,b.language);return ok({ok:true})}
   if(path==="otp-verify"&&m==="POST"){await limit("otp-verify:"+owner,10,300);const b=parse(z.object({email:z.email().transform(s=>s.toLowerCase()),code:z.string().regex(/^\d{6}$/)}),await input(req));await verifyCode(b.email,b.code);return ok({ok:true})}
   throw new AppError("NOT_FOUND",404)

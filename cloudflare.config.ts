@@ -1,9 +1,10 @@
-import { bindings, defineConfig, defineWorker } from "cf/config";
+import { bindings, defineConfig, defineWorker, triggers } from "cf/config";
 
 export default defineConfig({
   worker: defineWorker({
     name: "nashmi-tickets-sandbox",
-    entrypoint: "vinext/server/fetch-handler",
+    entrypoint: "./src/worker.ts",
+    triggers: [triggers.scheduled({schedule: "*/10 * * * *"})],
     compatibilityDate: "2026-12-28",
     compatibilityFlags: ["nodejs_compat"],
     domains: ["nashmitickets.com"],
