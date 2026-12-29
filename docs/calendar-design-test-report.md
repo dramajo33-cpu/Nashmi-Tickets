@@ -21,3 +21,5 @@ Date: 2026-12-29 (Berlin time). Target: the existing isolated `nashmi-tickets-sa
 The calendar display prices are indicative totals for the chosen party and stay length, not held rates. Exact offers are retrieved at search and verified before purchase.
 
 **Follow-up:** The manual month loading button described above was removed at the owner's request. For the current automatic behavior and verification, see [automatic calendar test report](automatic-calendar-test-report.md).
+
+**Current behavior:** The owner subsequently removed daily calendar prices to avoid per-date provider search expense. See [date-only verification](date-only-calendar-test-report.md).

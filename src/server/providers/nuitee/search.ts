@@ -63,6 +63,3 @@ export async function search(input:SearchInput,owner:string):Promise<{offers:Off
  const {value:c}=await getSettings();const offers=await collect(input,c);
  return {offers:await Promise.all(offers.map(o=>token(o.id,o.summary,input,owner,c.markup,o.expiration))),markup:c.markup}
 }
-export async function lowestCalendarPrice(input:SearchInput,c:Awaited<ReturnType<typeof getSettings>>["value"]):Promise<Money|null>{
- const offers=await collect(input,c);return offers[0]?.summary.price??null;
-}

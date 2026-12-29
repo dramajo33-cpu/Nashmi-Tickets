@@ -10,10 +10,16 @@ test("protected site, Arabic first, English and selectable currencies, live serv
  await page.reload();
  await expect(page.locator("html")).toHaveAttribute("data-theme","light");
  await page.getByRole("button",{name:"الوضع الغامق"}).click();
+ const calendarRequests:string[]=[];
+ page.on("request",r=>{if(/\/api\/(calendar-price[s]?|search)(?:\?|$)/.test(r.url()))calendarRequests.push(r.url())});
  await page.locator(".nt-date-trigger").first().click();
  await expect(page.getByRole("dialog")).toBeVisible();
  await expect(page.locator(".nt-calendar-days button").first()).toBeVisible();
- await expect(page.getByRole("button",{name:"عرض أسعار الشهر",exact:true})).toHaveCount(0);
+ await expect(page.locator(".nt-calendar-days button small")).toHaveCount(0);
+ await expect(page.locator(".nt-calendar-days [data-price]")).toHaveCount(0);
+ await page.getByRole("button",{name:"الشهر التالي",exact:true}).click();
+ await page.getByRole("button",{name:"الشهر السابق",exact:true}).click();
+ expect(calendarRequests).toEqual([]);
  await page.getByRole("button",{name:"إغلاق",exact:true}).click();
  await page.getByRole("button",{name:"English",exact:true}).click();
  await expect(page.getByRole("heading",{level:1})).toContainText("Jordan");

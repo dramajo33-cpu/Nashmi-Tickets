@@ -9,3 +9,5 @@ The owner requested removing the manual monthly-price button and loading prices 
 - Live Worker tested in a 390×844 browser. Opening the calendar showed zero manual load buttons. Navigating to December 2026 automatically requested December 29, 30 and 31; each returned HTTP 200 / PRICE and all three rendered under their dates.
 - Navigating forward displayed existing January prices and automatically issued missing-date requests; February similarly displayed available prices and initiated February 3/4 requests without any manual action. Closing the dialog stopped further queued requests (the browser test observed no new request after closing). Full-month price availability was not re-tested across every month; actual individual availability remains subject to provider responses and the existing safety budget.
 - Published to the isolated Sandbox Worker, with no domain, credential, payment, paid-plan or production changes.
+
+**Superseded by owner decision:** Daily calendar prices were removed completely. See [date-only verification](date-only-calendar-test-report.md).

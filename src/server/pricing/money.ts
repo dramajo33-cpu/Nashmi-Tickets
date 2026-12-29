@@ -14,8 +14,3 @@ export function markup(net:Money,percent:number):Money{
  return {currency:net.currency,amount:Math.round(minor(net.amount,net.currency)*(1+percent/100))/10**decimals(net.currency)};
 }
 export function sameMoney(a:Money,b:Money){return a.currency===b.currency&&minor(a.amount,a.currency)===minor(b.amount,b.currency)}
-export function cheapestDays(entries:{date:string;price:Money}[]){
- const result=new Map<string,Money>();
- for(const e of entries){const old=result.get(e.date);if(!old||(old.currency===e.price.currency&&e.price.amount<old.amount))result.set(e.date,e.price)}
- return [...result].map(([date,price])=>({date,price})).sort((a,b)=>a.date.localeCompare(b.date))
-}
