@@ -1,4 +1,4 @@
-import {describe,it,expect,beforeAll} from "vitest";
+import {describe,it,expect,beforeAll,vi} from "vitest";
 import {sign,unsign,seal,unseal,hash,checkOrigin} from "../src/server/security/session";
 import {readOffer} from "../src/server/providers/nuitee/search";
 beforeAll(()=>{process.env.SESSION_SECRET="a".repeat(64);process.env.PII_ENCRYPTION_KEY="b".repeat(64)});
@@ -10,3 +10,18 @@ describe("security",()=>{
 });
 import {totp} from "../src/server/security/admin";
 it("validates the standard TOTP counter vector",()=>expect(totp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",1)).toBe("287082"));
+
+
+it("allows the official domain and the exact legacy origin, but rejects cross-origin writes",()=>{
+ vi.stubEnv("APP_URL","https://nashmitickets.com");
+ vi.stubEnv("ADDITIONAL_APP_ORIGINS","https://nashmi-tickets-sandbox.dramajo33.workers.dev");
+ try{
+ const official="https://nashmitickets.com",legacy="https://nashmi-tickets-sandbox.dramajo33.workers.dev";
+ const req=(url:string,origin:string)=>new Request(url+"/api/x",{headers:{origin}});
+ expect(()=>checkOrigin(req(official,official))).not.toThrow();
+ expect(()=>checkOrigin(req(legacy,legacy))).not.toThrow();
+ expect(()=>checkOrigin(req(official,legacy))).toThrow("ACCESS_DENIED");
+ expect(()=>checkOrigin(req(official,"https://nashmitickets.com.evil.example"))).toThrow("ACCESS_DENIED");
+ expect(()=>checkOrigin(new Request(official+"/api/x"))).toThrow("ACCESS_DENIED");
+ }finally{vi.unstubAllEnvs()}
+});

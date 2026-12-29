@@ -6,6 +6,8 @@ export default defineConfig({
     entrypoint: "vinext/server/fetch-handler",
     compatibilityDate: "2026-12-28",
     compatibilityFlags: ["nodejs_compat"],
+    domains: ["nashmitickets.com"],
+    workersDev: true,
     assets: {
       htmlHandling: "none",
       notFoundHandling: "none",
@@ -14,7 +16,8 @@ export default defineConfig({
     env: {
       ASSETS: bindings.assets(),
       ADVENTURES_ENABLED: bindings.text("false"),
-      APP_URL: bindings.text("https://nashmi-tickets-sandbox.dramajo33.workers.dev"),
+      APP_URL: bindings.text("https://nashmitickets.com"),
+      ADDITIONAL_APP_ORIGINS: bindings.text("https://nashmi-tickets-sandbox.dramajo33.workers.dev"),
       FLIGHTS_ENABLED: bindings.text("true"),
       HOTELS_ENABLED: bindings.text("true"),
       LIVE_BOOKING_ENABLED: bindings.text("false"),
@@ -22,3 +25,4 @@ export default defineConfig({
     },
   }),
 });
+

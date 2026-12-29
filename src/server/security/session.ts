@@ -43,4 +43,17 @@ export async function unseal<T>(value:string):Promise<T>{
  const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv,tagLength:128},await key(),encrypted);
  return JSON.parse(new TextDecoder().decode(plain));
 }
-export function checkOrigin(req:Request){const origin=req.headers.get("origin");const allowed=new URL(config().APP_URL);if(!origin)throw new AppError("ACCESS_DENIED",403);if(allowed.hostname==="localhost"||allowed.hostname==="127.0.0.1"){const o=new URL(origin);const host=req.headers.get("host")??new URL(req.url).host;if(o.host===host&&["localhost","127.0.0.1"].includes(o.hostname))return;if(origin===new URL(req.url).origin&&["localhost","127.0.0.1"].includes(o.hostname))return;}else if(origin===allowed.origin&&new URL(origin).host===(req.headers.get("host")??new URL(req.url).host))return;throw new AppError("ACCESS_DENIED",403)}
+export function checkOrigin(req:Request){
+ const origin=req.headers.get("origin"),c=config(),allowed=new URL(c.APP_URL);
+ if(!origin)throw new AppError("ACCESS_DENIED",403);
+ let incoming:URL;try{incoming=new URL(origin)}catch{throw new AppError("ACCESS_DENIED",403)}
+ const host=req.headers.get("host")??new URL(req.url).host;
+ if(["localhost","127.0.0.1"].includes(allowed.hostname)){
+  if(incoming.host===host&&["localhost","127.0.0.1"].includes(incoming.hostname)&&["http:","https:"].includes(incoming.protocol))return;
+  if(origin===new URL(req.url).origin&&["localhost","127.0.0.1"].includes(incoming.hostname))return;
+ }else{
+  const origins=new Set([allowed.origin,...(c.ADDITIONAL_APP_ORIGINS??"").split(",").map(x=>x.trim()).filter(x=>x.startsWith("https://"))]);
+  if(origins.has(origin)&&incoming.host===host&&origin===incoming.origin)return;
+ }
+ throw new AppError("ACCESS_DENIED",403);
+}
