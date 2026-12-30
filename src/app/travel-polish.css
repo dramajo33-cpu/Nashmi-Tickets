@@ -341,3 +341,102 @@
  .jet-flight-ticket .jet-airport strong{font-size:20px}
  .jet-flight-ticket .jet-ticket-foot .primary{font-size:12px;padding-inline:8px}
 }
+
+/* Flight review only — keep other checkout stages and hotel checkout intact. */
+.nt-storefront .flight-review{
+ --review-panel:#fff;--review-ink:#131936;--review-muted:#59627c;--review-line:#cfd6ed;
+ --review-soft:#edf0fa;--review-bg:var(--paper);--review-gold:#9e7100;
+ background:var(--review-bg);color:var(--review-ink);padding:16px 20px;gap:12px;
+}
+[data-theme=dark] .nt-storefront .flight-review{
+ --review-panel:#1c2453;--review-ink:#f7f8ff;--review-muted:#c4ccef;--review-line:#46528e;
+ --review-soft:#141b45;--review-bg:#10163c;--review-gold:var(--gold);
+}
+.nt-storefront .checkout-modal.flight-review .modal-header{
+ position:relative;isolation:isolate;overflow:hidden;border:1px solid #5965ad;border-radius:20px;margin:0;
+ padding:17px 15px;min-height:clamp(116px,25vw,165px);align-items:flex-start;background:#141948;color:#fff;
+}
+.nt-storefront .flight-review .modal-header::before{
+ inset:0;opacity:1;background:linear-gradient(90deg,transparent 0%,#14194822 29%,#141948e0 61%,#141948 100%),url('/cards/flights.webp') left center/105% auto no-repeat,#141948;
+}
+[dir=ltr] .nt-storefront .flight-review .modal-header::before{transform:scaleX(-1)}
+.nt-storefront .flight-review .modal-header>div{max-width:57%;margin-block:auto;min-width:0}
+.nt-storefront .flight-review .modal-header h2{display:flex;align-items:center;gap:7px;font-size:clamp(19px,4.7vw,25px);line-height:1.35;overflow-wrap:anywhere}
+.nt-storefront .flight-review .modal-header h2 svg{color:var(--gold);flex-shrink:0}
+.nt-storefront .flight-review .modal-header p{margin-top:7px;color:#e0e5ff;font-size:13px;overflow-wrap:anywhere}
+.nt-storefront .flight-review .modal-header button{background:#121842b8;border:1px solid #aeb8ef61;width:36px;height:36px;flex-shrink:0;display:grid;place-items:center}
+.nt-storefront .flight-checkout .checkout-steps{padding:9px 0 6px}
+.nt-storefront .flight-checkout .checkout-steps span{width:32px;height:32px}
+.nt-storefront .flight-checkout .checkout-steps>div:not(:last-child)::after{top:15px;inset-inline-start:calc(50% + 17px);width:calc(100% - 34px)}
+.nt-storefront .flight-checkout .checkout-steps .active span{background:var(--gold);color:#141948;border-color:var(--gold)}
+.nt-storefront .flight-checkout .checkout-steps .active small{color:#8e6300}
+[data-theme=dark] .nt-storefront .flight-checkout .checkout-steps .active small{color:var(--gold)}
+.nt-storefront .flight-review .checkout-summary{
+ display:flex;justify-content:flex-start;background:var(--review-panel);border:1px solid var(--review-line);border-radius:16px;padding:14px 16px;margin:0;
+}
+.nt-storefront .flight-review .checkout-summary small{color:var(--review-muted);font-size:13px}
+.nt-storefront .flight-review .checkout-summary strong{display:block;color:var(--review-ink);font-size:clamp(25px,6.6vw,32px);line-height:1.35;overflow-wrap:anywhere;margin-top:3px}
+.nt-storefront .flight-review .flight-details{gap:12px}
+.nt-storefront .flight-review .flight-details h3{font-size:18px;line-height:1.4;margin:8px 0 1px;color:var(--review-ink)}
+.nt-storefront .flight-review .flight-details h3 svg{color:var(--review-gold)}
+.nt-storefront .flight-review .review-ticket{
+ position:relative;background:var(--review-panel);color:var(--review-ink);border:1px solid var(--review-line);
+ border-radius:17px;padding:14px 16px;overflow:hidden;min-width:0;
+}
+.nt-storefront .flight-review .review-ticket::before,.nt-storefront .flight-review .review-ticket::after{
+ position:absolute;content:"";width:20px;height:20px;border:1px solid var(--review-line);border-radius:50%;background:var(--review-bg);
+ top:50%;left:-11px;transform:translateY(-50%);pointer-events:none;
+}
+.nt-storefront .flight-review .review-ticket::after{left:auto;right:-11px}
+.review-ticket h4{font-size:16px;color:var(--review-muted);padding:0;margin:0 0 8px;font-weight:750}
+.review-ticket-meta{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap;color:var(--review-muted);font-size:12px}
+.review-ticket-meta>span,.review-duration,.review-duration span{display:flex;gap:4px;align-items:center}
+.review-duration{flex-wrap:wrap}
+.review-duration span{background:var(--review-soft);border:1px solid var(--review-line);padding:4px 7px;border-radius:40px;font-size:11px;color:var(--review-muted);line-height:1.4}
+.review-route{margin:14px 0;display:grid;align-items:center;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr);gap:8px}
+.review-point{display:grid;min-width:0;gap:2px;justify-items:start;text-align:start}
+.review-point:last-child{justify-items:end;text-align:end}
+.review-point-label{color:var(--review-muted);font-size:11px}
+.review-point strong{font-size:clamp(24px,6vw,33px);line-height:1.2;color:var(--review-ink);font-weight:800;letter-spacing:-.02em}
+.review-point b{font-size:16px;color:var(--review-muted);line-height:1.25}
+.review-place{font-size:13px;min-height:1.3em;overflow-wrap:anywhere;line-height:1.4}
+.review-point small{font-size:11px;color:var(--review-muted);overflow-wrap:anywhere;line-height:1.4}
+.review-course{display:flex;align-items:center;justify-content:center;min-width:0;gap:4px;color:var(--review-gold)}
+.review-course i{flex:1;min-width:0;border-top:1px dashed var(--review-muted)}
+.review-course svg{transform:rotate(45deg);width:23px;height:23px;flex-shrink:0}
+[dir=rtl] .review-course svg{transform:rotate(225deg)}
+.review-flight{display:flex;align-items:center;flex-wrap:wrap;gap:7px;background:var(--review-soft);border:1px solid var(--review-line);border-radius:10px;padding:9px 10px;color:var(--review-ink);font-size:13px}
+.review-flight>svg{color:var(--review-gold)}
+.review-flight small{color:var(--review-muted);display:flex;align-items:center;gap:4px;margin-inline-start:auto}
+.review-segment+.review-segment{margin-top:10px;padding-top:10px;border-top:1px dashed var(--review-line)}
+.review-segment .layover-card{padding:10px;line-height:1.5;gap:8px;margin:0;font-size:12px}
+.review-segment .layover-card div{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.nt-storefront .flight-review .allowances{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.nt-storefront .flight-review :is(.allowance,.fare-condition,.fare-option,.details-note,.review-missing){
+ border:1px solid var(--review-line);border-radius:12px;background:var(--review-panel);color:var(--review-ink);padding:12px;
+}
+.nt-storefront .flight-review .allowance svg,.nt-storefront .flight-review .fare-condition svg,.nt-storefront .flight-review .details-note svg{color:var(--review-gold);flex-shrink:0}
+.nt-storefront .flight-review .allowance p,.nt-storefront .flight-review .allowance small{color:var(--review-muted)}
+.nt-storefront .flight-review .fare-condition{align-items:center}
+.nt-storefront .flight-review .fare-option{display:grid;grid-template-columns:20px minmax(0,1fr) minmax(0,auto);gap:9px;min-height:64px}
+.nt-storefront .flight-review .fare-option>svg{color:var(--review-muted)}
+.nt-storefront .flight-review .fare-option>strong{border-inline-start:1px solid var(--review-line);padding-inline-start:10px;color:var(--review-ink);font-size:15px;white-space:normal;overflow-wrap:anywhere;max-width:125px}
+.nt-storefront .flight-review .fare-option>div{min-width:0;overflow-wrap:anywhere}
+.nt-storefront .flight-review .fare-option:hover{border-color:var(--review-gold)}
+.nt-storefront .flight-review .details-note{background:var(--review-soft);align-items:flex-start;font-size:12px;line-height:1.65}
+.nt-storefront .flight-review .flight-details>.primary{background:var(--blue);min-height:50px;border-radius:50px;font-weight:750;padding:12px 15px;margin-top:3px;white-space:normal}
+@media(max-width:760px){
+ .nt-storefront .checkout-modal.flight-review{padding:10px 12px 18px;min-height:100dvh;border-radius:0}
+ .nt-storefront .flight-review .modal-header{min-height:112px}
+ .nt-storefront .flight-review .review-ticket{padding:12px 14px}
+ .nt-storefront .flight-review .checkout-summary{padding:12px 14px}
+ .nt-storefront .flight-review .allowances{grid-template-columns:1fr}
+ .nt-storefront .flight-review .fare-option>strong{font-size:13px;max-width:101px}
+}
+@media(max-width:355px){
+ .nt-storefront .flight-review .modal-header h2{font-size:17px}
+ .nt-storefront .flight-review .modal-header{padding:12px}
+ .review-route{gap:5px}.review-point strong{font-size:23px}
+ .review-duration span{font-size:10px;padding:4px 6px}
+ .nt-storefront .flight-review .fare-option{gap:6px;padding:10px;font-size:12px}
+}

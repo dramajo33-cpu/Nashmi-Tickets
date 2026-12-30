@@ -9,6 +9,11 @@ describe("flight itinerary timeline",()=>{
   expect(layoverMinutes(first,second)).toBe(180);
   expect(journeyMinutes([first,second])).toBe(385);
  });
+ it("uses supplied segment duration rather than local arrival clock difference",()=>{
+  expect(journeyMinutes([{...first,minutes:185}])).toBe(185);
+  expect(layoverMinutes(first,{...second,origin:"IST"})).toBeNull();
+  expect(journeyMinutes([first,{...second,origin:"IST"}])).toBe(0);
+ });
  it("formats durations clearly in Arabic",()=>{
   expect(durationText(180,t)).toBe("3 ساعات");
   expect(durationText(385,t)).toBe("6 ساعات و 25 دقيقة");
