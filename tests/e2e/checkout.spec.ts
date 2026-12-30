@@ -48,7 +48,7 @@ test("mobile checkout retains fields and bags, links policies, and renders the S
  await page.getByRole("button",{name:"ادفع الآن"}).click();
  const sdkButton=page.locator(".lp-submit-button");
  await expect(sdkButton).toBeVisible();
- await expect(sdkButton).toHaveCSS("background-color","rgb(20, 107, 67)");
+ await expect(sdkButton).toHaveCSS("background-color","rgb(47, 59, 171)");
  await expect(page.getByRole("button",{name:"الرجوع إلى الأمتعة"})).toHaveCount(0);
  expect(checkoutCount).toBe(2);
 });

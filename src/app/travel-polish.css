@@ -1,0 +1,216 @@
+/* Approved public travel UI. No styles target admin, checkout or booking logic. */
+.nt-storefront .header-controls :is(.theme-toggle,.currency-select,.language) {
+ width:40px;height:40px;min-width:40px;min-height:40px;flex:0 0 40px;
+ display:grid;place-items:center;padding:0;border-radius:50%;font-weight:750;font-size:12px;
+}
+.nt-storefront .header-controls .currency-select select {
+ width:100%;height:100%;padding:0 2px;text-align:center;text-align-last:center;
+ font-size:12px;cursor:pointer;border-radius:50%;
+}
+.nt-storefront .header-controls .language{letter-spacing:.03em}
+.nt-storefront .jet-search .service-tabs .tab svg{color:var(--gold);flex-shrink:0}
+.nt-storefront .jet-fields .flight-route .location-trigger>svg:first-child{color:var(--gold)}
+.nt-search-perforation{display:none}
+.nt-field-label{display:flex;align-items:center;gap:4px}
+.nt-field-label>svg{color:var(--gold);flex-shrink:0}
+.jet-fields .nt-dates .nt-date-trigger>svg{display:none}
+.footer-mobile-title{display:none}
+.footer-group-links a{display:block;font-size:13px;color:#a9b5da;padding:5px 0}
+.footer-group-links a:hover{color:white}
+.footer-brand small svg{color:var(--gold)}
+
+/* Real panoramic imagery already used by the service cards; live headings remain text. */
+.jet-sky[data-kind=flights]{--hero-photo:url('/cards/flights.webp')}
+.jet-sky[data-kind=hotels]{--hero-photo:url('/cards/hotels.webp')}
+.jet-sky:is([data-kind=flights],[data-kind=hotels]){
+ background:linear-gradient(90deg,transparent 5%,#14194822 38%,#141948d6 63%,var(--navy) 90%),var(--hero-photo) left center/cover no-repeat,var(--navy);
+}
+.jet-sky:is([data-kind=flights],[data-kind=hotels])::before{display:none}
+@media(min-width:761px){
+ .jet-fields .nt-date-trigger,.jet-fields .nt-select-button{padding-inline-end:12px}
+}
+
+@media(max-width:760px){
+ .nt-storefront .nav-wrap{gap:6px;padding-inline:12px}
+ .nt-storefront .header-controls{gap:5px;flex-shrink:0}
+ .nt-storefront .header-controls :is(.theme-toggle,.currency-select,.language,.menu-toggle){
+  width:36px;height:36px;min-width:36px;min-height:36px;flex:0 0 36px;
+ }
+ .nt-storefront .header-controls .currency-select select{width:100%;font-size:11px}
+ .nt-storefront .header-controls .language{font-size:11px}
+ .nt-storefront .header-controls .menu-toggle{padding:0}
+ .nt-storefront .header-controls .theme-toggle{padding:0}
+ .nt-storefront .nav-wrap .jet-brand{font-size:15px;gap:5px;min-width:0}
+ .nt-storefront .nav-wrap .jet-brand img{width:29px;height:29px;flex-shrink:0}
+ .nt-storefront .jet-sky:is([data-kind=flights],[data-kind=hotels]){
+  height:208px;
+  background:linear-gradient(90deg,#14194800 6%,#14194826 30%,#141948be 58%,#141948 92%),linear-gradient(180deg,transparent 30%,#141948 87%),var(--hero-photo) left top/100% auto no-repeat,var(--navy);
+ }
+ .nt-storefront .jet-sky:is([data-kind=flights],[data-kind=hotels]) .jet-intro{padding-top:26px}
+ .nt-storefront .jet-sky:is([data-kind=flights],[data-kind=hotels]) .jet-intro h1{max-width:65%;margin-inline-start:0;margin-inline-end:auto;text-shadow:0 2px 6px #101436bb}
+ .nt-storefront .jet-search .nt-search-card{--search-inset:15px;padding-inline:var(--search-inset)}
+ .nt-storefront .jet-fields{gap:10px}
+ .nt-storefront .jet-fields .nt-route{
+  grid-template-columns:minmax(0,1fr);gap:0;align-items:stretch;
+  background:var(--field);border:1px solid var(--line);border-radius:15px;
+ }
+ /* Preserve full clickable rows and existing pickers; only their presentation changes. */
+ .nt-storefront .jet-fields .nt-route .location-field{
+  min-height:74px;border:0;border-radius:0;background:transparent;
+ }
+ .nt-storefront .jet-fields .nt-route .location-field:first-child{border-radius:14px 14px 0 0}
+ .nt-storefront .jet-fields .nt-route .location-field:last-child{
+  border-top:1px solid var(--line);border-radius:0 0 14px 14px;
+ }
+ .nt-storefront .jet-fields .nt-route .location-field>label{
+  inset-inline-start:46px;top:11px;font-size:12px;line-height:16px;
+ }
+ .nt-storefront .jet-search .jet-fields .nt-route .location-trigger{
+  position:relative;min-height:72px;padding:27px 13px 10px;
+  padding-inline-start:46px;padding-inline-end:98px;border-radius:inherit;
+ }
+ .nt-storefront .jet-fields .nt-route .location-trigger>svg:first-child{
+  display:block;position:absolute;inset-inline-start:13px;top:50%;
+  width:24px;height:24px;color:var(--gold);transform:translateY(-50%);
+ }
+ .nt-storefront .jet-fields .flight-route .location-field:last-child .location-trigger>svg:first-child{transform:translateY(-50%) rotate(70deg)}
+ .nt-storefront .jet-fields .nt-route .location-trigger>span{display:block;flex:1;min-width:0;text-align:start}
+ .nt-storefront .jet-fields .nt-route .location-trigger b{
+  display:block;font-size:15px;font-weight:750;line-height:1.35;max-width:100%;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+ }
+ .nt-storefront .jet-fields .nt-route .location-trigger small{
+  position:absolute;inset:auto;inset-inline-end:13px;top:50%;bottom:auto;
+  transform:translateY(-50%);width:73px;max-width:73px;margin:0;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  text-align:center;line-height:1.3;font-size:13px;color:var(--muted);
+ }
+ .nt-storefront .jet-fields .flight-route .location-trigger small{
+  font-size:23px;font-weight:850;color:var(--ink);direction:ltr;
+ }
+ .nt-storefront .jet-fields .flight-route .location-trigger::after{
+  inset:auto;inset-inline-end:95px;top:18%;bottom:18%;border-inline-end:1px solid var(--line);
+ }
+ .nt-storefront .jet-fields .nt-route:not(.flight-route) .location-trigger{
+  padding-inline-end:104px;
+ }
+ .nt-storefront .jet-fields .nt-route:not(.flight-route) .location-trigger small{
+  inset-inline-end:29px;width:66px;max-width:66px;text-align:start;
+ }
+ .nt-storefront .jet-fields .nt-route:not(.flight-route) .location-trigger>svg:last-child{
+  position:absolute;inset-inline-end:11px;top:50%;transform:translateY(-50%);
+  color:var(--green);width:15px;height:15px;
+ }
+ .nt-storefront .jet-fields .flight-route .swap{
+  inset:auto;top:50%;inset-inline-end:31px;transform:translateY(-50%) rotate(90deg);
+  width:36px;height:36px;border:2px solid var(--surface);z-index:3;
+ }
+ /* Ticket perforation: symmetric recesses at the outer white card edges, not in the route. */
+ .nt-storefront .nt-search-perforation{
+  display:block;position:relative;margin-inline:calc(-1 * var(--search-inset));
+  height:14px;min-height:14px;pointer-events:none;
+  background:repeating-linear-gradient(90deg,var(--line) 0 5px,transparent 5px 10px) center/ calc(100% - 24px) 1px no-repeat;
+ }
+ .nt-storefront .nt-search-perforation::before,.nt-storefront .nt-search-perforation::after{
+  content:"";position:absolute;top:50%;width:13px;height:26px;background:var(--paper);transform:translateY(-50%);
+ }
+ .nt-storefront .nt-search-perforation::before{left:0;border-radius:0 20px 20px 0}
+ .nt-storefront .nt-search-perforation::after{right:0;border-radius:20px 0 0 20px}
+ .nt-storefront .jet-fields :is(.nt-dates,.nt-party-row)>.nt-field{
+  min-height:66px;border:1px solid var(--line);border-radius:13px;min-width:0;
+ }
+ .nt-storefront .jet-fields :is(.nt-dates,.nt-party-row)>.nt-field>label{
+  inset-inline-start:10px;inset-inline-end:8px;top:8px;gap:5px;font-size:12px;
+  white-space:nowrap;min-width:0;
+ }
+ .nt-storefront .jet-fields .nt-field-label>svg{width:15px;height:15px}
+ .nt-storefront .jet-fields .nt-date-trigger b{font-size:13px;line-height:1.35}
+ .nt-storefront .jet-search .jet-fields :is(.nt-date-trigger,.nt-select-button,.nt-select-wrap){
+  padding:27px 10px 8px;min-height:64px;
+ }
+ .nt-storefront .jet-fields .nt-select-wrap select{padding:24px 10px 2px;padding-inline-end:26px;font-size:13px}
+ .nt-storefront .jet-fields .nt-select-button{padding-inline-end:26px;white-space:nowrap}
+ .nt-storefront .jet-fields .nt-select-button>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+ .nt-storefront .jet-fields .nt-select-wrap>svg,.nt-storefront .jet-fields .nt-select-button>svg{
+  top:50%;transform:translateY(-50%);color:var(--green);width:15px;
+ }
+ .nt-storefront .jet-search .nt-search-button{min-height:51px}
+ /* Floating dock: active marker moves between equal tabs, in both writing directions. */
+ .nt-storefront .jet-dock{
+  inset:auto 8px calc(7px + env(safe-area-inset-bottom));padding:7px 0 8px;
+  border:1px solid var(--line);border-radius:23px;box-shadow:0 8px 26px #0e14363b;
+  isolation:isolate;overflow:visible;
+ }
+ .jet-dock-bump{
+  position:absolute;inset-inline-start:calc(var(--dock-index) * 25%);top:-13px;width:25%;height:22px;
+  display:grid;place-items:center;pointer-events:none;z-index:-1;
+  transition:inset-inline-start .28s cubic-bezier(.2,.8,.2,1);
+ }
+ .jet-dock-bump::before{
+  content:"";width:76%;max-width:74px;height:100%;background:var(--surface);
+  border-radius:50% 50% 0 0;
+  box-shadow:0 -1px 0 var(--line);
+ }
+ .jet-dock[data-active=false] .jet-dock-bump{display:none}
+ .nt-storefront .jet-dock a{min-width:0;min-height:43px;gap:3px;white-space:nowrap;position:relative}
+ .nt-storefront .jet-dock a[aria-current=page]{color:var(--ink)}
+ .nt-storefront .jet-dock a[aria-current=page] svg{color:var(--gold)}
+ .nt-storefront .jet-dock a svg{width:22px;height:22px;flex-shrink:0}
+ /* Mobile footer: keep every existing link, collapse each logical group. */
+ .nt-storefront footer{padding-top:30px;padding-bottom:calc(87px + env(safe-area-inset-bottom))}
+ .nt-storefront .footer-inner{grid-template-columns:1fr;gap:0;padding-inline:20px;text-align:start}
+ .nt-storefront .footer-brand{text-align:center;padding-bottom:24px}
+ .nt-storefront .footer-brand .jet-brand{font-size:21px;justify-content:center}
+ .nt-storefront .footer-brand small{justify-content:center;margin-top:8px}
+ .nt-storefront .footer-brand p{margin-top:11px}
+ .nt-storefront .footer-group{border-top:1px solid #ffffff26}
+ .nt-storefront .footer-group:last-child{border-bottom:1px solid #ffffff26}
+ .nt-storefront .footer-desktop-title{display:none}
+ .nt-storefront .footer-group .footer-mobile-title{display:block;margin:0}
+ .footer-mobile-title button{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:12px 0;text-align:start;color:white;font-size:15px;font-weight:700}
+ .footer-mobile-title button>svg:first-child{color:var(--gold);flex-shrink:0}
+ .footer-mobile-title button .footer-chevron{margin-inline-start:auto;color:#c3caec;transition:transform .2s}
+ .footer-group[data-expanded=true] .footer-chevron{transform:rotate(180deg)}
+ .footer-group[data-expanded=false] .footer-group-links{display:none}
+ .footer-group-links{padding:0 32px 12px 12px}
+ [dir=ltr] .footer-group-links{padding:0 12px 12px 32px}
+ .footer-group-links a{padding:9px 0;min-height:36px}
+ .nt-storefront .footer-bottom{display:flex;flex-direction:column;align-items:center;text-align:center;gap:9px;border:0;margin:17px auto 0;padding:0 18px;font-size:11px}
+ .footer-bottom .footer-secure{order:-1}
+}
+@media(max-width:385px){
+ .nt-storefront .nav-wrap{padding-inline:8px;gap:4px}
+ .nt-storefront .nav-wrap .jet-brand{font-size:14px}
+ .nt-storefront .header-controls{gap:4px}
+ .nt-storefront .header-controls :is(.theme-toggle,.currency-select,.language,.menu-toggle){width:34px;height:34px;min-width:34px;min-height:34px;flex-basis:34px}
+ .nt-storefront .jet-fields :is(.nt-dates,.nt-party-row)>.nt-field>label{font-size:11px;gap:3px;inset-inline-start:8px}
+ .nt-storefront .jet-fields .nt-field-label>svg{width:14px;height:14px}
+ .nt-storefront .jet-fields .nt-date-trigger b,.nt-storefront .jet-fields .nt-select-wrap select,.nt-storefront .jet-fields .nt-select-button{font-size:12px}
+}
+@media(max-width:355px){
+ .nt-storefront .jet-search .nt-search-card{--search-inset:10px}
+ .nt-storefront .jet-fields .nt-route .location-field>label{inset-inline-start:39px}
+ .nt-storefront .jet-search .jet-fields .nt-route .location-trigger{padding-inline-start:39px}
+ .nt-storefront .jet-fields .nt-route .location-trigger>svg:first-child{inset-inline-start:9px;width:21px;height:21px}
+ .nt-storefront .jet-fields .nt-route .location-trigger b{font-size:14px}
+ .nt-storefront .jet-fields .nt-date-trigger b{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){.jet-dock-bump,.footer-chevron{transition:none!important}}
+@media(max-width:760px){
+ /* The codes themselves have dir=ltr, so their logical inset must follow the page,
+    not the direction of their text. Physical anchors avoid Arabic overlap. */
+ [dir=rtl] .nt-storefront .jet-fields .nt-route .location-trigger small{left:13px;right:auto}
+ [dir=ltr] .nt-storefront .jet-fields .nt-route .location-trigger small{right:13px;left:auto}
+ [dir=rtl] .nt-storefront .jet-fields .nt-route:not(.flight-route) .location-trigger small{left:29px;right:auto}
+ [dir=ltr] .nt-storefront .jet-fields .nt-route:not(.flight-route) .location-trigger small{right:29px;left:auto}
+ .jet-dock-bump{top:-16px;height:20px}
+ .jet-dock-bump::before{
+  width:96%;max-width:90px;border-radius:0;box-shadow:none;
+  clip-path:polygon(0 100%,5% 98%,10% 92%,15% 80%,20% 65%,25% 44%,30% 26%,35% 13%,40% 5%,45% 1%,50% 0,55% 1%,60% 5%,65% 13%,70% 26%,75% 44%,80% 65%,85% 80%,90% 92%,95% 98%,100% 100%);
+ }
+}
+@media(max-width:355px){
+ .nt-storefront .nav-wrap .jet-brand{font-size:12px}
+ .nt-storefront .nav-wrap .jet-brand span span{display:inline}
+ [dir=ltr] .nt-storefront .jet-sky:is([data-kind=flights],[data-kind=hotels]) .jet-intro h1{font-size:21px}
+}

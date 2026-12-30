@@ -21,7 +21,7 @@ for(const english of [false,true])test((english?"English":"Arabic")+" cancellati
  await panel.getByRole("checkbox").check();
  await expect(submit).toBeEnabled();
  for(const theme of ["dark","light"]){
-  if(theme==="light")await page.getByRole("button",{name:english?/light/i:"الوضع الفاتح"}).click();
+  await page.locator(".theme-toggle").click();
   await expect(page.locator("html")).toHaveAttribute("data-theme",theme);
   expect(await panel.evaluate(el=>[el,...el.querySelectorAll("dd,button")].every(e=>e.getBoundingClientRect().left>=0&&e.getBoundingClientRect().right<=innerWidth&&e.scrollWidth<=e.clientWidth+1))).toBe(true);
  }
