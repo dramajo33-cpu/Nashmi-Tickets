@@ -2,7 +2,7 @@ import {readFlightFinancials,refundBalance,type FlightFinancials} from "./refund
 import {round,minor,type Money} from "../pricing/money";
 export type Destination="original_payment"|"agency_deposit"|"voucher"|"bsp_settlement"|"manual"|"unknown";
 export type Quote={paid:Money;refund:Money;penalty:Money|null;eligibility:"full"|"partial"|"none";confidence:"confirmed"|"estimated";destination:Destination;expiresAt:number;estimated:true;financials?:FlightFinancials};
-export type CancellationDetails={requestedAt:string|null;confirmedAt:string|null;checkedAt:string|null;quote:Quote|null;final:{refund:Money|null;penalty:Money|null;destination:Destination}|null;transferred?:Money|null;refundIssuedAt:string|null;attention:string|null;refundRevision?:number;financials?:FlightFinancials};
+export type CancellationDetails={providerAudit?:Record<string,string|number|boolean>;requestedAt:string|null;confirmedAt:string|null;checkedAt:string|null;quote:Quote|null;final:{refund:Money|null;penalty:Money|null;destination:Destination}|null;transferred?:Money|null;refundIssuedAt:string|null;attention:string|null;refundRevision?:number;financials?:FlightFinancials};
 export const destination=(v:unknown):Destination=>["original_payment","agency_deposit","voucher","bsp_settlement","manual"].includes(String(v))?v as Destination:"unknown";
 export function validMoney(amount:unknown,currency:unknown,paid:Money):Money|null{
  if(typeof amount!=="number"||!Number.isFinite(amount)||amount<0||currency!==paid.currency||minor(amount,paid.currency)>minor(paid.amount,paid.currency))return null;
@@ -46,6 +46,21 @@ export function cancellationOutcome(raw:any,paid:Money,previous:CancellationDeta
  const x=raw?.booking??raw;
  const financials=kind==="flights"?readFlightFinancials(raw,paid.currency,previous.financials??previous.quote?.financials):undefined;
  if(financials)previous={...previous,financials};
+ if(kind==="flights"&&x){
+  // Keep a narrow snapshot of reconciliation evidence, never payment credentials or customer data.
+  const audit:Record<string,string|number|boolean>={};
+  for(const [section,item] of Object.entries({booking:x,payment:x.payment,pricing:x.pricing,cancellation:x.cancellation,refund:x.refund,margin:x.pricing?.margin})){
+   if(!item||typeof item!=="object")continue;
+   for(const [key,value] of Object.entries(item)){
+    if(!/^[a-zA-Z_]{1,48}$/.test(key)||!/amount|currency|status|refund|margin|fee|commission|markup|penalty|total|baggage|tax|destination|price|fare|base/i.test(key))continue;
+    const field=section+"."+key;
+    if(typeof value==="number"&&Number.isFinite(value)&&Math.abs(value)<1e7||typeof value==="boolean")audit[field]=value;
+    else if(typeof value==="string"&&/^(paymentStatus|refundStatus|status|currency|refund_type|destination|refundedAt)$/i.test(key)&&/^[a-z0-9_.:+-]{1,40}$/i.test(value))audit[field]=value;
+    else audit[field]=value==null?"absent":"present";
+   }
+  }
+  previous={...previous,providerAudit:audit};
+ }
  const basis=refundBalance(paid,null,null,financials).basis;
  const status=String(x?.status??x?.bookingStatus??x?.order?.status??"").toUpperCase();
  const confirmed=["CANCELLED","CANCELLED_WITH_CHARGES","CANCELED"].includes(status);
