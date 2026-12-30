@@ -47,6 +47,9 @@ function validParty(o:StoredOffer,input:CheckoutInput){
 }
 export async function prebook(input:CheckoutInput,owner:string){
  const o=await readOffer(input.offerToken,owner);await ensureEnabled(o.summary.kind);validParty(o,input);
+ // Sandbox rejects the placeholder surname on either party. Validate before
+ // claiming the offer so the user can edit the same form without a stale lock.
+ if(o.summary.kind==="flights"&&config().sandbox&&[input.contact,...input.passengers].some(person=>/^test$/i.test(person.lastName.trim())))throw new AppError("INVALID_INPUT",400);
  if(o.summary.kind==="flights"&&o.summary.passportRequired!==false&&input.passengers.some(p=>!p.documentNumber))throw new AppError("PASSPORT_REQUIRED",409);
  const inputHash=hash(JSON.stringify({contact:input.contact,guests:input.guests,passengers:input.passengers,language:input.language}));
  let id:string=randomUUID();let extrasVersion=0;const emailHash=hash("email:"+input.contact.email),offerKey=hash("offer:"+o.providerOfferId);
