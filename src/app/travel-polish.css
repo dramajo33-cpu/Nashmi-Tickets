@@ -43,11 +43,12 @@
  .nt-storefront .nav-wrap .jet-brand{font-size:15px;gap:5px;min-width:0}
  .nt-storefront .nav-wrap .jet-brand img{width:29px;height:29px;flex-shrink:0}
  .nt-storefront .jet-sky:is([data-kind=flights],[data-kind=hotels]){
-  height:208px;
-  background:linear-gradient(90deg,#14194800 6%,#14194826 30%,#141948be 58%,#141948 92%),linear-gradient(180deg,transparent 30%,#141948 87%),var(--hero-photo) left top/100% auto no-repeat,var(--navy);
+  height:clamp(246px,calc(40vw + 118px),425px);
+  background:linear-gradient(90deg,transparent 19%,#14194818 38%,#141948b5 65%,#141948 96%),linear-gradient(180deg,transparent 72%,#141948 100%) left top/100% 40vw no-repeat,var(--hero-photo) left top/120% auto no-repeat,var(--navy);
  }
- .nt-storefront .jet-sky:is([data-kind=flights],[data-kind=hotels]) .jet-intro{padding-top:26px}
- .nt-storefront .jet-sky:is([data-kind=flights],[data-kind=hotels]) .jet-intro h1{max-width:65%;margin-inline-start:0;margin-inline-end:auto;text-shadow:0 2px 6px #101436bb}
+ .nt-storefront .jet-sky:is([data-kind=flights],[data-kind=hotels]) .jet-intro{padding-top:34px}
+ .nt-storefront .jet-sky:is([data-kind=flights],[data-kind=hotels]) .jet-intro h1{max-width:49%;margin-inline-start:0;margin-inline-end:auto;text-shadow:0 2px 6px #101436bb}
+ .nt-storefront .jet-sky:is([data-kind=flights],[data-kind=hotels]) + .jet-search{margin-top:-100px}
  .nt-storefront .jet-search .nt-search-card{--search-inset:15px;padding-inline:var(--search-inset)}
  .nt-storefront .jet-fields{gap:10px}
  .nt-storefront .jet-fields .nt-route{
@@ -135,25 +136,29 @@
   top:50%;transform:translateY(-50%);color:var(--green);width:15px;
  }
  .nt-storefront .jet-search .nt-search-button{min-height:51px}
- /* Floating dock: active marker moves between equal tabs, in both writing directions. */
+ /* Shared floating chrome: identical dimensions, finish and radius on both bars. */
+ .nt-storefront{
+  --bar-inset:8px;--bar-height:62px;--bar-radius:27px;
+  --bar-bg:linear-gradient(180deg,#303970 0%,#1b2255 17%,#151b49 52%,#11163d 100%);
+  --bar-border:1px solid #535fa8;--bar-shadow:0 6px 19px #080d3840,inset 0 1px 5px #9caeff26;
+ }
+ .nt-storefront .site-header{padding-block:8px;background:var(--navy)}
+ .nt-storefront .nav-wrap,.nt-storefront .jet-dock{
+  width:calc(100% - 2 * var(--bar-inset));height:var(--bar-height);min-height:var(--bar-height);
+  max-width:none;border:var(--bar-border);border-radius:var(--bar-radius);
+  background:var(--bar-bg);box-shadow:var(--bar-shadow);color:white;
+ }
+ .nt-storefront .nav-wrap{padding-block:0;margin-inline:auto}
+ .nt-storefront .nav-wrap .jet-brand{flex-shrink:1;letter-spacing:-.6px}
+ .nt-storefront .nav-wrap .jet-brand>span{min-width:0;white-space:nowrap}
+ .nt-storefront .header-controls :is(.theme-toggle,.currency-select,.language,.menu-toggle){border-radius:50%;border-color:#ffffff30;background:#ffffff06}
+ .nt-storefront .header-controls .menu-toggle{color:var(--gold)}
  .nt-storefront .jet-dock{
-  inset:auto 8px calc(7px + env(safe-area-inset-bottom));padding:7px 0 8px;
-  border:1px solid var(--line);border-radius:23px;box-shadow:0 8px 26px #0e14363b;
+  inset:auto var(--bar-inset) calc(7px + env(safe-area-inset-bottom));padding:5px 0;
   isolation:isolate;overflow:visible;
  }
- .jet-dock-bump{
-  position:absolute;inset-inline-start:calc(var(--dock-index) * 25%);top:-13px;width:25%;height:22px;
-  display:grid;place-items:center;pointer-events:none;z-index:-1;
-  transition:inset-inline-start .28s cubic-bezier(.2,.8,.2,1);
- }
- .jet-dock-bump::before{
-  content:"";width:76%;max-width:74px;height:100%;background:var(--surface);
-  border-radius:50% 50% 0 0;
-  box-shadow:0 -1px 0 var(--line);
- }
- .jet-dock[data-active=false] .jet-dock-bump{display:none}
- .nt-storefront .jet-dock a{min-width:0;min-height:43px;gap:3px;white-space:nowrap;position:relative}
- .nt-storefront .jet-dock a[aria-current=page]{color:var(--ink)}
+ .nt-storefront .jet-dock a{min-width:0;min-height:43px;gap:3px;white-space:nowrap;position:relative;color:#cbd2e9}
+ .nt-storefront .jet-dock a[aria-current=page]{color:#fff}
  .nt-storefront .jet-dock a[aria-current=page] svg{color:var(--gold)}
  .nt-storefront .jet-dock a svg{width:22px;height:22px;flex-shrink:0}
  /* Mobile footer: keep every existing link, collapse each logical group. */
@@ -195,7 +200,7 @@
  .nt-storefront .jet-fields .nt-route .location-trigger b{font-size:14px}
  .nt-storefront .jet-fields .nt-date-trigger b{font-size:11px}
 }
-@media(prefers-reduced-motion:reduce){.jet-dock-bump,.footer-chevron{transition:none!important}}
+@media(prefers-reduced-motion:reduce){.footer-chevron{transition:none!important}}
 @media(max-width:760px){
  /* The codes themselves have dir=ltr, so their logical inset must follow the page,
     not the direction of their text. Physical anchors avoid Arabic overlap. */
@@ -203,11 +208,7 @@
  [dir=ltr] .nt-storefront .jet-fields .nt-route .location-trigger small{right:13px;left:auto}
  [dir=rtl] .nt-storefront .jet-fields .nt-route:not(.flight-route) .location-trigger small{left:29px;right:auto}
  [dir=ltr] .nt-storefront .jet-fields .nt-route:not(.flight-route) .location-trigger small{right:29px;left:auto}
- .jet-dock-bump{top:-16px;height:20px}
- .jet-dock-bump::before{
-  width:96%;max-width:90px;border-radius:0;box-shadow:none;
-  clip-path:polygon(0 100%,5% 98%,10% 92%,15% 80%,20% 65%,25% 44%,30% 26%,35% 13%,40% 5%,45% 1%,50% 0,55% 1%,60% 5%,65% 13%,70% 26%,75% 44%,80% 65%,85% 80%,90% 92%,95% 98%,100% 100%);
- }
+
 }
 @media(max-width:355px){
  .nt-storefront .nav-wrap .jet-brand{font-size:12px}

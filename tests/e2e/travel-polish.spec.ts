@@ -36,7 +36,9 @@ for(const lang of ["ar","en"])test(`Mobile design: ${lang}, both themes, equal f
       return name.left>=r.left-1&&name.right<=r.right+1&&separated(name,icon)&&(!c||(c.left>=r.left&&c.right<=r.right&&separated(name,c)&&separated(icon,c)));
      });
      const dates=document.querySelector(".nt-dates")!.getBoundingClientRect(),route=document.querySelector(".nt-route")!.getBoundingClientRect(),line=document.querySelector(".nt-search-perforation")!.getBoundingClientRect();
-     return {overflow:document.documentElement.scrollWidth>innerWidth,controls:dims(".header-controls :is(.theme-toggle,.currency-select,.language)"),dates:dims(".nt-dates>.nt-field"),party:dims(".nt-party-row>.nt-field"),route:dims(".nt-route>.location-field"),rows,divider:line.top>=route.bottom&&line.bottom<=dates.top,tabs:Array.from(document.querySelectorAll(".service-tabs svg")).map(x=>getComputedStyle(x).color),dock:dims(".jet-dock a")};
+     const upper=document.querySelector(".nav-wrap")!,lower=document.querySelector(".jet-dock")!,hero=document.querySelector(".jet-sky")!,search=document.querySelector(".jet-search")!;
+     const style=(el:Element)=>{const cs=getComputedStyle(el);return [cs.backgroundImage,cs.borderRadius,cs.border,cs.boxShadow]};
+     return {barSizes:[rect(upper),rect(lower)].map(r=>[r.width,r.height,r.left]),barStyles:[style(upper),style(lower)],noBump:!document.querySelector(".jet-dock-bump"),photoSpace:rect(search).top-rect(hero).top,brandFits:rect(upper.querySelector(".jet-brand")!).width>=upper.querySelector(".jet-brand")!.scrollWidth-1,overflow:document.documentElement.scrollWidth>innerWidth,controls:dims(".header-controls :is(.theme-toggle,.currency-select,.language)"),dates:dims(".nt-dates>.nt-field"),party:dims(".nt-party-row>.nt-field"),route:dims(".nt-route>.location-field"),rows,divider:line.top>=route.bottom&&line.bottom<=dates.top,tabs:Array.from(document.querySelectorAll(".service-tabs svg")).map(x=>getComputedStyle(x).color),dock:dims(".jet-dock a")};
     });
     const equal=(values:number[][])=>values.every(x=>Math.abs(x[0]-values[0][0])<1&&Math.abs(x[1]-values[0][1])<1);
     expect(result.overflow,`${lang} ${theme} ${kind} ${width}`).toBe(false);
@@ -44,6 +46,11 @@ for(const lang of ["ar","en"])test(`Mobile design: ${lang}, both themes, equal f
     expect(equal(result.controls)&&result.controls.every(x=>x[0]===x[1])).toBe(true);
     expect(equal(result.dates)&&equal(result.party)&&equal(result.route)&&equal(result.dock),JSON.stringify({lang,theme,kind,width,dates:result.dates,party:result.party,route:result.route,dock:result.dock})).toBe(true);
     expect(result.divider).toBe(true);
+    expect(result.barSizes[0]).toEqual(result.barSizes[1]);
+    expect(result.barStyles[0]).toEqual(result.barStyles[1]);
+    expect(result.noBump).toBe(true);
+    expect(result.photoSpace).toBeGreaterThanOrEqual(width*.4-1);
+    expect(result.brandFits).toBe(true);
     expect(result.tabs).toEqual([gold,gold,gold]);
    }
   }
@@ -84,7 +91,7 @@ test("Travel redesign preserves pickers, swap, one-way search, hotel payload, fo
  await page.locator(".jet-dock a[href='/hotels']").click();
  await expect(page).toHaveURL(/\/hotels$/);
  await expect(page.locator(".jet-dock a[href='/hotels']")).toHaveAttribute("aria-current","page");
- await expect(page.locator(".jet-dock")).toHaveCSS("--dock-index","2");
+ await expect(page.locator(".jet-dock-bump")).toHaveCount(0);
  await page.locator(".location-country .location-trigger").click();
  await page.getByRole("option").filter({hasText:"تركيا"}).click();
  await page.locator(".location-city .location-trigger").click();
