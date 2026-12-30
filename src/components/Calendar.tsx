@@ -13,7 +13,7 @@ export function CalendarFields({start,end,min,onChange,hasEnd,hotel,route,descri
  const {offset,dates}=useMemo(()=>monthGrid(month),[month]);
  const first=new Date(month+"-01T12:00Z");
  const duration=Math.max(0,nightsBetween(start,end));
- function dateText(d:string){return new Intl.DateTimeFormat(lang==="ar"?"ar-EG":"en-GB",{weekday:"long",day:"numeric",month:"long",timeZone:"UTC",numberingSystem:"latn"}).format(new Date(d+"T12:00Z"))}
+ function dateText(d:string){return new Intl.DateTimeFormat(lang==="ar"?"ar-EG":"en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC",numberingSystem:"latn"}).format(new Date(d+"T12:00Z"))}
  function open(m:DateMode){lastTrigger.current=document.activeElement as HTMLElement;setMode(m);setMonth((m==="start"?start:end).slice(0,7))}
  function close(){setMode(null);lastTrigger.current?.focus()}
  useEffect(()=>{
@@ -36,7 +36,7 @@ export function CalendarFields({start,end,min,onChange,hasEnd,hotel,route,descri
  return <>
   <div className={"nt-dates"+(!hasEnd?" single":"")}>
    <div className="nt-field"><label>{startLabel}</label><button className="nt-date-trigger" type="button" onClick={()=>open("start")}><span><b>{dateText(start)}</b></span><CalendarDays size={21}/></button></div>
-   {hasEnd&&<div className="nt-field"><label>{endLabel}</label><button className="nt-date-trigger" type="button" onClick={()=>open("end")}><span><b>{dateText(end)}</b><small>{duration} {t("ليالٍ","nights")}</small></span><CalendarDays size={21}/></button></div>}
+   {hasEnd&&<div className="nt-field"><label>{endLabel}</label><button className="nt-date-trigger" type="button" onClick={()=>open("end")}><span><b>{dateText(end)}</b><small>{duration} {hotel?t("ليالٍ","nights"):t("أيام","days")}</small></span><CalendarDays size={21}/></button></div>}
   </div>
   {mode&&<div className="nt-calendar-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><section className="nt-calendar-dialog" role="dialog" aria-modal="true" aria-labelledby="calendar-title">
    <div className="nt-calendar-header"><div><h2 id="calendar-title">{t("اختر","Choose")} {mode==="start"?startLabel:endLabel}</h2><p>{route} · {description}</p></div><button ref={closeRef} type="button" className="nt-icon-button" aria-label={t("إغلاق","Close")} onClick={close}><X size={24}/></button></div>

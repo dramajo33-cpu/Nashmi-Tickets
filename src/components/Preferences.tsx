@@ -11,7 +11,7 @@ type Pref={theme:Theme;setTheme:(v:Theme)=>void;settings:PublicSettings;lang:Lan
 const C=createContext<Pref|null>(null);
 export function usePreferences(){const p=useContext(C);if(!p)throw new Error("Preferences missing");return p}
 export function Preferences({children}:{children:ReactNode}){
- const [theme,setTheme]=useState<Theme>("dark");
+ const [theme,setTheme]=useState<Theme>("light");
  const [lang,setLang]=useState<Lang>("ar"),[currency,setCurrency]=useState<Currency>("JOD"),[rates,setRates]=useState<Record<string,number>>({}),[settings,setSettings]=useState<PublicSettings>(fallback);
  useEffect(()=>{const l=localStorage.getItem("nt_lang"),c=localStorage.getItem("nt_currency"),savedTheme=localStorage.getItem("nt_theme");if(savedTheme==="light"||savedTheme==="dark")setTheme(savedTheme);if(l==="ar"||l==="en")setLang(l);if(currencies.includes(c as Currency))setCurrency(c as Currency);api("rates").then(r=>setRates(r.rates)).catch(()=>{});api<PublicSettings>("public-settings").then(s=>{setSettings(s);const saved=localStorage.getItem("nt_currency");if(!s.currencies.includes(saved as Currency))setCurrency(s.defaultCurrency);if(!["ar","en"].includes(localStorage.getItem("nt_lang")??""))setLang(s.defaultLanguage)}).catch(()=>{})},[]);
  useEffect(()=>{document.documentElement.dataset.theme=theme},[theme]);
