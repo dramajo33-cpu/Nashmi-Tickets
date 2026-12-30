@@ -301,3 +301,9 @@ body:has(.jet-filter[open]){overflow:hidden}
  .jet-fields .nt-field.nt-travelers .nt-select-button{white-space:nowrap;overflow:hidden}
  .nt-storefront .jet-ticket-foot{flex-wrap:wrap}
 }
+
+/* Install action: normal document flow, no changes to the booking UI. */
+.nt-install-app{max-width:1070px;margin:0 auto;padding:0 12px 10px;text-align:center}
+.nt-install-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 18px;border:1px solid var(--line);border-radius:100px;background:var(--surface);color:var(--green);font-size:14px;font-weight:700}
+.nt-install-help{margin:8px auto 0;padding:12px;max-width:440px;border:1px solid var(--line);border-radius:12px;background:var(--surface);text-align:start;font-size:13px;color:var(--ink)}
+.nt-install-help p+p{margin-top:5px}
