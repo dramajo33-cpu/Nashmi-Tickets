@@ -55,8 +55,10 @@ export function SearchExperience({initial="flights",home=false}:{initial?:Kind;h
  </div>
  {busy?<section className="container loading" role="status"><div className="spinner"/><p>{t("نجلب الأسعار والتوفر الحالي…","Checking availability…")}</p></section>:
  <section className="jet-more">
- <a href="/my-bookings" className="jet-banner"><span><Ticket size={24}/></span><div><h2>{t("حجوزاتي","My bookings")}</h2><p>{t("راجع تفاصيل رحلتك وحالة الدفع","Check your itinerary and payment status")}</p></div><ArrowUpRight/></a>
- {home&&<div className="jet-services">{kinds.map(([key,Icon],i)=><button type="button" key={key} className="jet-service-card" data-service={key} onClick={()=>{changeKind(key);window.scrollTo({top:0,behavior:"smooth"})}}><span className="jet-service-icon" aria-hidden="true"><Icon size={22}/></span><div><b>{pageLabel(lang,key)}</b><p>{i===0?t("قارن الأسعار والمواعيد","Compare fares and times"):i===1?t("استكشف خيارات الإقامة","Find your stay"):settings.adventures?t("اكتشف أنشطة جديدة","Find experiences"):t("قريبًا","Coming soon")}</p></div><ArrowUpRight size={17}/></button>)}</div>}
+ <div className={home?"jet-services":"jet-booking-only"}>
+ <a href="/my-bookings" className={home?"jet-service-card":"jet-banner"} data-service={home?"bookings":undefined}><span className={home?"jet-service-icon":undefined} aria-hidden="true"><Ticket size={home?22:24}/></span><div><h2>{t("حجوزاتي","My bookings")}</h2><p>{t("راجع تفاصيل رحلتك وحالة الدفع","Check your itinerary and payment status")}</p></div><ArrowUpRight size={home?17:24}/></a>
+ {home&&kinds.map(([key,Icon],i)=><button type="button" key={key} className="jet-service-card" data-service={key} onClick={()=>{changeKind(key);window.scrollTo({top:0,behavior:"smooth"})}}><span className="jet-service-icon" aria-hidden="true"><Icon size={22}/></span><div><b>{pageLabel(lang,key)}</b><p>{i===0?t("قارن الأسعار والمواعيد","Compare fares and times"):i===1?t("استكشف خيارات الإقامة","Find your stay"):settings.adventures?t("اكتشف أنشطة جديدة","Find experiences"):t("قريبًا","Coming soon")}</p></div><ArrowUpRight size={17}/></button>)}
+ </div>
  <p className="jet-note">{t("يمكنك تغيير عملة العرض من أعلى الصفحة. راجع السعر النهائي وشروط الحجز قبل الدفع.","Change the display currency above. Review the final price and terms before payment.")}</p>
  </section>}</>
 }
