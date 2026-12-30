@@ -56,7 +56,9 @@ export function cancellationOutcome(raw:any,paid:Money,previous:CancellationDeta
  // The cancel response establishes the entitlement. Hotel GET reports a
  // cumulative transfer, never a new entitlement or a fee.
  const hotel=kind==="hotels";
- const reported=hotel&&(x.paymentStatus==="refunded"||x.amountRefunded>0||!!x.refundedAt);
+ // Never treat the cancellation entitlement as a transfer. Only explicit provider evidence qualifies.
+ const flight=kind==="flights";
+ const reported=(hotel||flight)&&(x.paymentStatus==="refunded"||x.amountRefunded>0||!!x.refundedAt);
  const transfer=reported?validMoney(x.amountRefunded,x.currency,paid):null;
  const transferred=transfer?.amount===x.amountRefunded?transfer:null;
  const prior=previous.final;
@@ -85,15 +87,21 @@ export function cancellationOutcome(raw:any,paid:Money,previous:CancellationDeta
  );
  const refundRevision=(previous.refundRevision??0)+(changed?1:0);
  const conflict=conflictingDue||conflictingFee||previous.attention==="entitlement_conflict";
- const issued=!conflict&&!balance.inconsistent&&!balance.unallocated&&dest==="original_payment"&&
+ const discrepancy=flight&&!!refund&&(!!balance.unallocated||!!balance.bookingDifference?.amount);
+ const flightEvidence=!flight||(
+  typeof x.bookingId==="string"&&x.bookingId.length>0&&!!penalty&&
+  !!previous.requestedAt&&Date.parse(x.refundedAt)>=Date.parse(previous.requestedAt)
+ );
+ const overdue=flight&&!!refund?.amount&&!!previous.confirmedAt&&Date.parse(now)-Date.parse(previous.confirmedAt)>=7*86400000;
+ const issued=flightEvidence&&!discrepancy&&!conflict&&!balance.inconsistent&&!balance.unallocated&&dest==="original_payment"&&
   !!refund&&!!transferred?.amount&&
   transferred.amount===refund.amount&&transferred.currency===refund.currency&&
   x.paymentStatus==="refunded"&&validRefundDate(x.refundedAt,now);
  const mismatch=conflict||reported||previous.attention==="transfer_mismatch";
- const paymentStatus=issued?"REFUND_ISSUED":mismatch||balance.inconsistent?"REFUND_REVIEW":
+ const paymentStatus=issued?"REFUND_ISSUED":mismatch||balance.inconsistent||discrepancy||overdue?"REFUND_REVIEW":
   refund?.amount===0?"NO_REFUND":refund&&dest==="original_payment"?"REFUND_PENDING":"REFUND_REVIEW";
  const attention=issued?null:conflict?"entitlement_conflict":mismatch?"transfer_mismatch":
-  paymentStatus==="REFUND_REVIEW"?"refund_review":null;
+  discrepancy?"financial_discrepancy":overdue?"transfer_overdue":paymentStatus==="REFUND_REVIEW"?"refund_review":null;
  return {status:"CANCELLED",paymentStatus,details:{...previous,transferred:transferred??previous.transferred??null,
   refundIssuedAt:issued?x.refundedAt:null,confirmedAt:previous.confirmedAt??now,checkedAt:now,refundRevision,
   final:{refund,penalty,destination:dest},attention}};

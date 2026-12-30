@@ -42,7 +42,8 @@ describe("supplier financial reconciliation",()=>{
   const f=readFlightFinancials(raw,"USD")!;
   expect(f).toEqual({captured:{amount:167.08,currency:"USD"},baggage:{amount:38.09,currency:"USD"},total:price});
   const result=cancellationOutcome(raw,price,initialDetails(null),"flights");
-  expect(result.paymentStatus).toBe("REFUND_PENDING");
+  expect(result.paymentStatus).toBe("REFUND_REVIEW");
+  expect(result.details.attention).toBe("financial_discrepancy");
   expect(result.details.financials).toEqual(f);
   expect(result.details.refundIssuedAt).toBeNull();
   const b=refundBalance(price,result.details.final?.refund,result.details.final?.penalty,f);
@@ -189,4 +190,19 @@ it("keeps conflicting hotel fees and unresolved differences under review",()=>{
   expect(conflict.details.final?.penalty?.amount).toBe(20);
   expect(cancellationOutcome(transfer,paid,conflict.details,"hotels").paymentStatus).toBe("REFUND_REVIEW");
  }
+});
+
+it("requires explicit matching transfer evidence for a cancelled flight",()=>{
+ const raw={bookingId:"flight-id",status:"CANCELLED",currency:"USD",refund_amount:16.05,cancellation_fee:112.42,destination:"original_payment"};
+ const paid={amount:128.47,currency:"USD"};
+ const request=initialDetails(null,"2026-12-30T14:38:55Z");
+ const now="2026-12-30T15:00:00Z";
+ const due=cancellationOutcome(raw,paid,request,"flights",now);
+ expect(due.paymentStatus).toBe("REFUND_PENDING");
+ const confirmed={...raw,paymentStatus:"refunded",amountRefunded:16.05,refundedAt:"2026-12-30T14:45:00Z"};
+ expect(cancellationOutcome(confirmed,paid,due.details,"flights",now).paymentStatus).toBe("REFUND_ISSUED");
+ for(const bad of [{amountRefunded:16},{currency:"EUR"},{bookingId:null},{refundedAt:"2026-12-30T14:00:00Z"},{refundedAt:"2027-01-01T00:00:00Z"}]){
+  expect(cancellationOutcome({...confirmed,...bad},paid,due.details,"flights",now).paymentStatus).toBe("REFUND_REVIEW");
+ }
+ expect(cancellationOutcome(raw,paid,due.details,"flights","2027-01-07T15:00:00Z").paymentStatus).toBe("REFUND_REVIEW");
 });

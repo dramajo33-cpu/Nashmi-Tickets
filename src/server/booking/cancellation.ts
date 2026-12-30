@@ -50,7 +50,8 @@ async function saveOutcome(b:Row,raw:any){
  const stored=(b.summary as OfferSummary).financials;
  const result=cancellationOutcome(raw,paid(b),{...old,financials:old.financials??old.quote?.financials??stored},b.kind);
  const paymentStatus=result.paymentStatus??b.paymentStatus;
- const next=result.status==="CANCEL_PENDING"?120000:30*60000;
+ const firstHour=b.kind==="flights"&&result.details.confirmedAt&&Date.now()-Date.parse(result.details.confirmedAt)<3600000;
+ const next=result.status==="CANCEL_PENDING"?120000:firstHour?5*60000:30*60000;
  const [updated]=await db().update(bookings).set({status:result.status,paymentStatus,cancellationDetails:result.details,refund:result.details.final?.refund?String(result.details.final.refund.amount):null,refundCurrency:result.details.final?.refund?.currency??null,cancellationCheckAt:new Date(Date.now()+next),updatedAt:new Date()}).where(and(eq(bookings.id,b.id),eq(bookings.status,b.status),eq(bookings.paymentStatus,b.paymentStatus),b.cancellationCheckAt?eq(bookings.cancellationCheckAt,b.cancellationCheckAt):isNull(bookings.cancellationCheckAt))).returning();
  if(!updated)return current(b.id);
  if(updated.status!==b.status||updated.paymentStatus!==b.paymentStatus)await log(updated);
