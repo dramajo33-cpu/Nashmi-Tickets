@@ -1,4 +1,5 @@
 import handler from "vinext/server/fetch-handler";
+import {adminOriginRedirect} from "./admin-origin";
 import {reconcileDueBookings} from "./server/booking/service";
 import {reconcileDueCancellations} from "./server/booking/cancellation";
 export default {
@@ -6,6 +7,8 @@ export default {
  async fetch(request:Request,env:{ASSETS:{fetch(request:Request):Promise<Response>}},ctx:Parameters<typeof handler.fetch>[2]){
   // Resolve versioned Vite assets against this Worker deployment on every hostname.
   const url=new URL(request.url);
+  const redirect=adminOriginRedirect(url,request.method);
+  if(redirect)return new Response(null,{status:302,headers:{Location:redirect.href,"Cache-Control":"no-store"}});
   if((request.method==="GET"||request.method==="HEAD")&&(url.pathname.startsWith("/_next/static/")||url.pathname.startsWith("/nt-assets/_next/static/"))){
    if(url.pathname.startsWith("/_next/static/"))url.pathname="/nt-assets"+url.pathname;
    return env.ASSETS.fetch(new Request(url,request));

@@ -72,3 +72,53 @@ for(const engine of ["webkit","chromium"] as const)test(`Admin iPhone (${engine}
   await expect(button).toHaveCount(0);
  }finally{await browser.close();}
 });
+
+test("Admin Android: captures install event before hydration and uses it from the login screen",async()=>{
+ const browser=await chromium.launch(chromeOptions);
+ try{
+  const context=await browser.newContext({...devices["Pixel 7"],baseURL});
+  const page=await context.newPage();
+  await page.addInitScript(()=>{
+   const original=window.addEventListener;
+   let early=false;
+   window.addEventListener=function(type:string,listener:any,options?:any){
+    original.call(window,type,listener,options);
+    if(type==="beforeinstallprompt"&&!early){
+     early=true;
+     const event=new Event(type,{cancelable:true});
+     Object.assign(event,{prompt:()=>{document.documentElement.dataset.earlyPrompt="yes";return Promise.resolve();},userChoice:Promise.resolve({outcome:"accepted"})});
+     window.dispatchEvent(event);
+    }
+   } as typeof window.addEventListener;
+  });
+  await page.route("**/api/**",route=>route.fulfill({status:403,json:{error:"ACCESS_DENIED"}}));
+  await page.goto("/admin");
+  const button=page.getByRole("button",{name:"تثبيت تطبيق الإدارة"});
+  await expect(button).toBeVisible();
+  await button.click();
+  await expect(page.locator("html")).toHaveAttribute("data-early-prompt","yes");
+  await expect(button).toHaveCount(0);
+ }finally{await browser.close();}
+});
+
+test("Admin Android: logged-in sidebar invokes the original browser prompt",async()=>{
+ const browser=await chromium.launch(chromeOptions);
+ try{
+  const context=await browser.newContext({...devices["Pixel 7"],baseURL});
+  const page=await context.newPage();
+  await page.route("**/api/**",route=>route.fulfill({status:403,json:{error:"ACCESS_DENIED"}}));
+  await page.route("**/api/admin/me",route=>route.fulfill({json:{id:"test",name:"Test owner",role:"owner",environment:"sandbox",permissions:["overview","bookings","customers","payments","finance"]}}));
+  await page.goto("/admin");
+  await page.getByRole("button",{name:"القائمة الإدارية"}).click();
+  const button=page.getByRole("button",{name:"تثبيت تطبيق الإدارة"});
+  await expect(button).toBeVisible();
+  await page.evaluate(()=>{
+   const event=new Event("beforeinstallprompt",{cancelable:true});
+   Object.assign(event,{prompt:()=>{document.documentElement.dataset.sidebarPrompt="yes";return Promise.resolve();},userChoice:Promise.resolve({outcome:"accepted"})});
+   window.dispatchEvent(event);
+  });
+  await button.click();
+  await expect(page.locator("html")).toHaveAttribute("data-sidebar-prompt","yes");
+  await expect(button).toHaveCount(0);
+ }finally{await browser.close();}
+});

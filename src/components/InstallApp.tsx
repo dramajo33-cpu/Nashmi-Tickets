@@ -9,7 +9,8 @@ type InstallPrompt = Event & {
 };
 type Platform = "ios"|"android"|null;
 
-export function useInstallApp(){
+type InstallWindow=Window&{__ntAdminInstallPrompt?:InstallPrompt};
+export function useInstallApp(admin=false){
  const [platform,setPlatform]=useState<Platform>(null);
  const [installed,setInstalled]=useState(false);
  const [help,setHelp]=useState(false);
@@ -31,9 +32,10 @@ export function useInstallApp(){
   return ()=>{window.removeEventListener("beforeinstallprompt",capture);window.removeEventListener("appinstalled",onInstalled);standalone.removeEventListener("change",update);};
  },[]);
  const install=async()=>{
-  const prompt=deferred.current;
+  const early=window as InstallWindow;
+  const prompt=deferred.current??(admin?early.__ntAdminInstallPrompt:null);
   if(!prompt){setHelp(v=>!v);return;}
-  deferred.current=null;setBusy(true);setHelp(false);
+  deferred.current=null;if(admin)delete early.__ntAdminInstallPrompt;setBusy(true);setHelp(false);
   try{await prompt.prompt();const choice=await prompt.userChoice;if(choice.outcome==="accepted"){attempt.current=true;setInstalled(true);}}
   catch{setHelp(true);}
   finally{setBusy(false);}
