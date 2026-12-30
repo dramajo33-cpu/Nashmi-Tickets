@@ -9,8 +9,7 @@ type InstallPrompt = Event & {
 };
 type Platform = "ios"|"android"|null;
 
-export function InstallApp({visible}:{visible:boolean}){
- const {t}=usePreferences();
+export function useInstallApp(){
  const [platform,setPlatform]=useState<Platform>(null);
  const [installed,setInstalled]=useState(false);
  const [help,setHelp]=useState(false);
@@ -31,7 +30,6 @@ export function InstallApp({visible}:{visible:boolean}){
   standalone.addEventListener("change",update);
   return ()=>{window.removeEventListener("beforeinstallprompt",capture);window.removeEventListener("appinstalled",onInstalled);standalone.removeEventListener("change",update);};
  },[]);
- if(!visible||!platform||installed)return null;
  const install=async()=>{
   const prompt=deferred.current;
   if(!prompt){setHelp(v=>!v);return;}
@@ -40,12 +38,22 @@ export function InstallApp({visible}:{visible:boolean}){
   catch{setHelp(true);}
   finally{setBusy(false);}
  };
- return <div className="nt-install-app">
-  <button type="button" className="nt-install-button" onClick={install} disabled={busy} aria-expanded={help} aria-controls={help?"nt-install-help":undefined}>
-   <Download size={18}/>{t("تثبيت التطبيق","Install app")}
+ return {platform,installed,help,busy,install};
+}
+
+export function InstallAppAction({visible,app,admin=false}:{visible:boolean;app:ReturnType<typeof useInstallApp>;admin?:boolean}){
+ const {t}=usePreferences();
+ const {platform,installed,help,busy,install}=app;
+ if(!visible||!platform||installed)return null;
+ const helpId=admin?"nt-admin-install-help":"nt-install-help";
+ return <div className={admin?"ad-install-app":"nt-install-app"}>
+  <button type="button" className={admin?"ad-btn ad-install-button":"nt-install-button"} onClick={install} disabled={busy} aria-expanded={help} aria-controls={help?helpId:undefined}>
+   <Download size={18}/>{admin?t("تثبيت تطبيق الإدارة","Install admin app"):t("تثبيت التطبيق","Install app")}
   </button>
-  {help&&<div id="nt-install-help" className="nt-install-help" role="status">
+  {help&&<div id={helpId} className={admin?"ad-install-help":"nt-install-help"} role="status">
    {platform==="ios"?<><p>{t("افتح الموقع في Safari، ثم اضغط على زر المشاركة.","Open the website in Safari, then tap Share.")} <Share size={15}/></p><p>{t("اختر إضافة إلى الشاشة الرئيسية، وفعّل فتح كتطبيق ويب إذا ظهر الخيار، ثم اضغط إضافة.","Choose Add to Home Screen, enable Open as Web App if offered, then tap Add.")} <PlusSquare size={15}/></p></>:<p>{t("افتح الموقع في Chrome، ثم من قائمة المتصفح اختر تثبيت التطبيق أو إضافة إلى الشاشة الرئيسية.","Open the website in Chrome, then choose Install app or Add to Home screen from the browser menu.")}</p>}
   </div>}
  </div>;
 }
+
+export function InstallApp({visible}:{visible:boolean}){const app=useInstallApp();return <InstallAppAction visible={visible} app={app}/>;}
