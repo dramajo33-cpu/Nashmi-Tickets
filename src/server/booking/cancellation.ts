@@ -23,7 +23,21 @@ async function readQuote(b:Row):Promise<Quote>{
   // Read the latest captured-payment evidence; never infer it from the booking total.
   const booking=await provider(path(b)).then(data).catch(()=>null);
   const financials=readFlightFinancials(booking,b.currency,stored);
-  quote=flightQuote((await provider(path(b)+"/cancellations")).data,paid(b),Date.now(),financials);
+  const response=(await provider(path(b)+"/cancellations")).data;
+  quote=flightQuote(response,paid(b),Date.now(),financials);
+  if(!quote){
+   // Diagnostics contain only structural checks, never passenger or card data.
+   const x=Array.isArray(response)&&response.length===1?response[0]:null;
+   console.warn("flight_quote_unavailable",JSON.stringify({
+    count:Array.isArray(response)?response.length:null,
+    confidenceValid:["confirmed","estimated"].includes(x?.confidence),
+    expiryValid:Number.isFinite(Date.parse(x?.expiresAt))&&Date.parse(x?.expiresAt)>Date.now(),
+    refundAmountPresent:typeof x?.refund?.display?.amount==="number",
+    refundCurrencyMatches:x?.refund?.display?.currency===b.currency,
+    refundExceedsCaptured:typeof x?.refund?.display?.amount==="number"&&!!financials?.captured&&x.refund.display.amount>financials.captured.amount,
+    penaltyPresent:x?.penalty?.display!=null
+   }));
+  }
  }
  else{
   const r=data(await provider(path(b),undefined,{bookingHost:true})),rooms=r?.bookedRooms??r?.rooms??[];

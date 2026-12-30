@@ -28,7 +28,19 @@ export async function ownedBooking(id:string,owner:string,emailHash?:string){
  const [b]=await db().select().from(bookings).where(and(eq(bookings.id,id),emailHash?or(eq(bookings.owner,owner),eq(bookings.emailHash,emailHash)):eq(bookings.owner,owner))).limit(1);
  if(!b)throw new AppError("NOT_FOUND",404);return b;
 }
-export async function listBookings(owner:string,emailHash?:string){return (await db().select().from(bookings).where(emailHash?or(eq(bookings.owner,owner),eq(bookings.emailHash,emailHash)):eq(bookings.owner,owner)).orderBy(desc(bookings.createdAt)).limit(100)).map(publicBooking)}
+// Failed/unexpired-unpaid checkout records remain available to administrators
+// and in the event trail, but are never presented as completed customer bookings.
+type AttemptState=Pick<Row,"status"|"paymentStatus"|"ticketStatus"|"providerId"|"reference"|"expiresAt">;
+export function canRestartUnpaid(b:AttemptState,now=Date.now()){
+ if(b.providerId||b.reference||b.ticketStatus!=="NOT_ISSUED")return false;
+ if(b.paymentStatus==="NONE"&&["PREBOOK_FAILED","PRICE_CHANGED","EXTRAS_UNKNOWN"].includes(b.status))return true;
+ return !!b.expiresAt&&b.expiresAt.getTime()<=now&&((b.status==="EXTRAS_PENDING"&&b.paymentStatus==="NONE")||(b.status==="PAYMENT_PENDING"&&b.paymentStatus==="READY"));
+}
+export async function listBookings(owner:string,emailHash?:string){
+ const ownership=emailHash?or(eq(bookings.owner,owner),eq(bookings.emailHash,emailHash)):eq(bookings.owner,owner);
+ const visible=sql`NOT (${bookings.providerId} IS NULL AND ${bookings.reference} IS NULL AND ${bookings.ticketStatus}='NOT_ISSUED' AND ((${bookings.paymentStatus}='NONE' AND ${bookings.status} IN ('PREBOOK_FAILED','PRICE_CHANGED','EXTRAS_UNKNOWN')) OR (COALESCE(${bookings.expiresAt} <= now(),false) AND ((${bookings.status}='EXTRAS_PENDING' AND ${bookings.paymentStatus}='NONE') OR (${bookings.status}='PAYMENT_PENDING' AND ${bookings.paymentStatus}='READY')))))`;
+ return (await db().select().from(bookings).where(and(ownership,visible)).orderBy(desc(bookings.createdAt)).limit(100)).map(publicBooking);
+}
 export function requiresPassport(requirements:any){return !["optional","not_required","none"].includes(String(requirements?.document??"").toLowerCase())}
 export async function verifyOffer(token:string,owner:string){
  const o=await readOffer(token,owner);await ensureEnabled(o.summary.kind);
@@ -56,17 +68,21 @@ export async function prebook(input:CheckoutInput,owner:string){
  let [created]=await db().insert(bookings).values({id,owner,emailHash,offerKey,kind:o.summary.kind,status:"PREBOOKING",price:String(o.summary.price.amount),currency:o.summary.price.currency,markup:String(o.markup),summary:o.summary,encryptedDetails:await seal({contact:input.contact,guests:input.guests,passengers:input.passengers.map(({firstName,lastName})=>({firstName,lastName})),language:input.language,inputHash} satisfies Details)}).onConflictDoNothing().returning();
  if(!created){
   const [old]=await db().select().from(bookings).where(and(eq(bookings.owner,owner),eq(bookings.offerKey,offerKey))).limit(1);
-  // Only unpaid sessions whose payment secret has never been exposed may be edited.
-  if(!old||!old.encryptedDetails||!old.expiresAt||old.expiresAt.getTime()<=Date.now())throw new AppError("BOOKING_IN_PROGRESS",409);
-  const oldDetails=await unseal<Details>(old.encryptedDetails);
-  if(oldDetails.inputHash===inputHash){
-   if(old.status==="PAYMENT_PENDING")return paymentView(old);
-   if(old.status==="EXTRAS_PENDING")return extrasView(old);
+  // A failed or expired pre-payment attempt is not a booking lock. Only restart
+  // if the row has never exposed payment credentials or acquired a provider booking.
+  if(!old)throw new AppError("BOOKING_IN_PROGRESS",409);
+  const retry=canRestartUnpaid(old);
+  const active=!!old.expiresAt&&old.expiresAt.getTime()>Date.now();
+  const oldDetails=old.encryptedDetails?await unseal<Details>(old.encryptedDetails):undefined;
+  if(!retry&&active&&oldDetails?.inputHash===inputHash){
+   if(old.status==="PAYMENT_PENDING"&&["READY","AWAITING_CUSTOMER"].includes(old.paymentStatus))return paymentView(old);
+   if(old.status==="EXTRAS_PENDING"&&old.paymentStatus==="NONE")return extrasView(old);
   }
-  if(!(old.status==="EXTRAS_PENDING"&&old.paymentStatus==="NONE")&&!(old.status==="PAYMENT_PENDING"&&old.paymentStatus==="READY"))throw new AppError("BOOKING_IN_PROGRESS",409);
-  // Take an atomic claim before replacing a prebook. The preceding secret is never issued.
-  id=old.id;extrasVersion=(oldDetails.ancillaries?.version??0)+1;
-  [created]=await db().update(bookings).set({status:"PREBOOKING",paymentStatus:"NONE",paymentSecret:null,prebookId:null,transactionId:null,emailHash,summary:o.summary,price:String(o.summary.price.amount),currency:o.summary.price.currency,encryptedDetails:await seal({contact:input.contact,guests:input.guests,passengers:input.passengers.map(({firstName,lastName})=>({firstName,lastName})),language:input.language,inputHash} satisfies Details),updatedAt:new Date()}).where(and(eq(bookings.id,id),eq(bookings.status,old.status),eq(bookings.paymentStatus,old.paymentStatus),eq(bookings.encryptedDetails,old.encryptedDetails))).returning();
+  const editable=active&&!!oldDetails&&!old.providerId&&!old.reference&&old.ticketStatus==="NOT_ISSUED"&&((old.status==="EXTRAS_PENDING"&&old.paymentStatus==="NONE")||(old.status==="PAYMENT_PENDING"&&old.paymentStatus==="READY"));
+  if(!retry&&!editable)throw new AppError("BOOKING_IN_PROGRESS",409);
+  // Compare-and-swap also handles NULL encrypted details from failed prebooks.
+  id=old.id;extrasVersion=Math.max(Date.now(),(oldDetails?.ancillaries?.version??0)+1);
+  [created]=await db().update(bookings).set({status:"PREBOOKING",paymentStatus:"NONE",paymentSecret:null,prebookId:null,transactionId:null,expiresAt:null,emailHash,summary:o.summary,price:String(o.summary.price.amount),currency:o.summary.price.currency,encryptedDetails:await seal({contact:input.contact,guests:input.guests,passengers:input.passengers.map(({firstName,lastName})=>({firstName,lastName})),language:input.language,inputHash} satisfies Details),updatedAt:new Date()}).where(and(eq(bookings.id,id),eq(bookings.status,old.status),eq(bookings.paymentStatus,old.paymentStatus),eq(bookings.updatedAt,old.updatedAt),sql`${bookings.providerId} IS NULL AND ${bookings.reference} IS NULL`,eq(bookings.ticketStatus,"NOT_ISSUED"))).returning();
   if(!created)throw new AppError("BOOKING_IN_PROGRESS",409);
  }
  await event(created);
@@ -163,6 +179,7 @@ export function normalizeStatus(raw:any,kind:string){
 }
 async function applyProviderResult(b:Row,r:any){
  const status=normalizeStatus(r,b.kind);
+ if(status.paymentStatus==="VERIFYING"&&b.kind==="flights")console.warn("flight_payment_unverified",JSON.stringify({bookingStatus:status.status,hasPaymentStatus:typeof (r?.booking?.paymentStatus??r?.paymentStatus)==="string",hasPaymentObject:!!(r?.booking?.payment??r?.payment),hasProviderId:!!(r?.booking?.bookingId??r?.bookingId??b.providerId)}));
  const summary=b.summary as OfferSummary;
  const financials=b.kind==="flights"?readFlightFinancials(r,b.currency,summary.financials):undefined;
  const providerId=r?.bookingId??r?.booking?.bookingId??b.providerId;
