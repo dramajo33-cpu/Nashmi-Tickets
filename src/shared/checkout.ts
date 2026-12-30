@@ -1,4 +1,4 @@
-import {parsePhoneNumberFromString} from "libphonenumber-js";
+import {parsePhoneNumberFromString,getCountries,getCountryCallingCode,type CountryCode} from "libphonenumber-js";
 import type {ExtrasView,Selection} from "@/server/booking/ancillaries";
 import {countryDisplay} from "./destinations";
 import type {Lang} from "@/translations";
@@ -9,6 +9,15 @@ export function parsePhone(value:string){
  if(!/^\+[\d\s()-]+$/.test(input))return null;
  const phone=parsePhoneNumberFromString(input,{extract:false});
  if(!phone?.isPossible())return null;
+ return {phoneCountryCode:"+"+phone.countryCallingCode,phoneNumber:phone.nationalNumber};
+}
+export function phoneCountries(lang:Lang){return getCountries().map(code=>({code,label:countryDisplay(code,lang),dial:"+"+getCountryCallingCode(code),flag:[...code].map(c=>String.fromCodePoint(127397+c.charCodeAt(0))).join("")})).sort((a,b)=>a.label.localeCompare(b.label,lang))}
+export function parseNationalPhone(value:string,country:string){
+ const input=value.trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-1776));
+ if(input.startsWith("+"))return parsePhone(input);
+ if(!/^[\d\s()-]+$/.test(input)||!getCountries().includes(country as CountryCode))return null;
+ const phone=parsePhoneNumberFromString(input,{defaultCountry:country as CountryCode,extract:false});
+ if(!phone?.isPossible()||phone.countryCallingCode!==getCountryCallingCode(country as CountryCode))return null;
  return {phoneCountryCode:"+"+phone.countryCallingCode,phoneNumber:phone.nationalNumber};
 }
 type Option=ExtrasView["options"][number];

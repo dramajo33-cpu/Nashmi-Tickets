@@ -440,3 +440,58 @@
  .review-duration span{font-size:10px;padding:4px 6px}
  .nt-storefront .flight-review .fare-option{gap:6px;padding:10px;font-size:12px}
 }
+
+/* Flight traveller stage: consistent with the review ticket and responsive RTL/LTR forms. */
+.nt-storefront .flight-passengers{
+ --p-panel:#fff;--p-ink:#131936;--p-muted:#59627c;--p-line:#cfd6ed;--p-soft:#edf0fa;--p-bg:var(--paper);--p-gold:#956800;
+ background:var(--p-bg);color:var(--p-ink);padding:16px 20px;gap:12px;
+}
+[data-theme=dark] .nt-storefront .flight-passengers{
+ --p-panel:#1c2453;--p-ink:#f7f8ff;--p-muted:#c4ccef;--p-line:#46528e;--p-soft:#141b45;--p-bg:#10163c;--p-gold:var(--gold);
+}
+.nt-storefront .checkout-modal.flight-passengers .modal-header{
+ position:relative;isolation:isolate;overflow:hidden;border:1px solid #5965ad;border-radius:20px;margin:0;padding:17px 15px;min-height:clamp(116px,25vw,165px);align-items:flex-start;background:#141948;color:#fff;
+}
+.nt-storefront .flight-passengers .modal-header::before{
+ inset:0;opacity:1;background:linear-gradient(90deg,transparent 0%,#14194822 29%,#141948e0 61%,#141948 100%),url('/cards/passengers.webp') left center/cover no-repeat,#141948;
+}
+[dir=ltr] .nt-storefront .flight-passengers .modal-header::before{transform:scaleX(-1)}
+.nt-storefront .flight-passengers .modal-header>div{max-width:60%;margin-block:auto;min-width:0}
+.nt-storefront .flight-passengers .modal-header h2{font-size:clamp(19px,4.7vw,25px);line-height:1.35;overflow-wrap:anywhere}
+.nt-storefront .flight-passengers .modal-header p{margin-top:7px;color:#e0e5ff;font-size:13px;overflow-wrap:anywhere}
+.nt-storefront .flight-passengers .modal-header button{background:#121842b8;border:1px solid #aeb8ef61;width:36px;height:36px;flex-shrink:0;display:grid;place-items:center}
+.nt-storefront .flight-passengers .checkout-summary{position:relative;overflow:hidden;flex-direction:row-reverse;justify-content:space-between;align-items:center;background:var(--p-panel);border:1px solid var(--p-line);border-radius:16px;padding:14px 18px;margin:0}
+.nt-storefront .flight-passengers .checkout-summary::before,.nt-storefront .flight-passengers .checkout-summary::after{content:"";position:absolute;top:50%;transform:translateY(-50%);width:18px;height:18px;border:1px solid var(--p-line);border-radius:50%;background:var(--p-bg);left:-10px}
+.nt-storefront .flight-passengers .checkout-summary::after{left:auto;right:-10px}
+.nt-storefront .flight-passengers .checkout-summary strong{font-size:clamp(24px,6vw,32px);color:var(--p-ink)}
+.nt-storefront .flight-passengers .checkout-summary small{color:var(--p-muted)}
+.passenger-price-icon{color:var(--p-gold);margin-inline:8px}
+.nt-storefront .flight-passengers .checkout-fields:not([hidden]){display:grid;gap:14px;margin:0}
+.nt-storefront .flight-passengers .checkout-fields .back-details{justify-self:start;margin:0}
+.nt-storefront .flight-passengers :is(.passenger-contact,.passenger-card){background:var(--p-panel);border:1px solid var(--p-line);border-radius:16px;padding:14px;min-width:0;margin:0}
+.nt-storefront .flight-passengers :is(h3,legend,h4){display:flex;align-items:center;gap:8px;color:var(--p-ink);font-weight:750;font-size:17px;margin:0}
+.nt-storefront .flight-passengers legend{padding:0 6px}
+.nt-storefront .flight-passengers :is(h3,legend,h4) svg,.passenger-input>svg,.phone-number>svg{color:var(--p-gold)}
+.nt-storefront .flight-passengers .form-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px;margin:12px 0 0;align-items:end}
+.nt-storefront .flight-passengers .form-field{min-width:0;gap:6px;color:var(--p-ink);font-size:12px;line-height:1.5}
+.nt-storefront .flight-passengers .full-field{grid-column:1/-1}
+.nt-storefront .flight-passengers .form-field :is(input,select){width:100%;height:48px;min-width:0;background:var(--p-soft);border:1px solid var(--p-line);border-radius:10px;color:var(--p-ink);font-size:16px;padding:9px 10px}
+.nt-storefront .flight-passengers .form-field input::placeholder{color:var(--p-muted);font-size:12px;opacity:1}
+.passenger-input{position:relative;display:block;min-width:0}
+.passenger-input>svg{position:absolute;inset-inline-start:10px;top:50%;transform:translateY(-50%);pointer-events:none}
+.nt-storefront .flight-passengers .passenger-input input{padding-inline-start:34px}
+.nt-storefront .flight-passengers .passenger-phone{height:48px;border:1px solid var(--p-line);background:var(--p-soft);border-radius:10px;display:flex;align-items:center;min-width:0}
+.phone-country{position:relative;flex:0 0 100px;height:100%;border-right:1px solid var(--p-line)}
+.phone-country>span{display:flex;gap:5px;align-items:center;justify-content:center;height:100%;font-size:14px;color:var(--p-ink)}
+.nt-storefront .flight-passengers .phone-country select{position:absolute;inset:0;opacity:0;cursor:pointer;height:100%}
+.phone-country:focus-within{outline:2px solid var(--p-gold);border-radius:9px}
+.phone-number{display:flex;align-items:center;flex:1;min-width:0;padding-inline:8px;gap:4px}
+.nt-storefront .flight-passengers .phone-number input{border:0;background:transparent;height:44px;padding:4px;flex:1;min-width:0}
+.nt-storefront .flight-passengers .phone-number input::placeholder{text-align:end}
+.passenger-note{font-size:12px;color:var(--p-muted);margin:5px 0}
+.passport-card{margin-top:14px;border:1px solid var(--p-line);background:var(--p-soft);border-radius:12px;padding:12px}
+.nt-storefront .flight-passengers .passport-card h4{font-size:15px}
+.nt-storefront .flight-passengers .checkout-fields>.primary{border-radius:50px;min-height:50px;background:linear-gradient(135deg,#4552d1,#2f3bab);white-space:normal}
+.nt-storefront .flight-passengers .consent{margin:0;align-items:start}
+@media(max-width:760px){.nt-storefront .checkout-modal.flight-passengers{padding:10px 12px 18px;min-height:100dvh;border-radius:0}.nt-storefront .flight-passengers .modal-header{min-height:112px}}
+@media(max-width:355px){.nt-storefront .flight-passengers .form-grid{grid-template-columns:minmax(0,1fr)}.nt-storefront .flight-passengers .modal-header h2{font-size:17px}}

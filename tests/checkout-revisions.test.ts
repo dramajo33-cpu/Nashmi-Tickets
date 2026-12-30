@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {parsePhone,nationalityOptions,remapBagSelections} from "../src/shared/checkout";
+import {parsePhone,parseNationalPhone,phoneCountries,nationalityOptions,remapBagSelections} from "../src/shared/checkout";
 import {requiresPassport} from "../src/server/booking/service";
 import {passengerSchema} from "../src/server/providers/nuitee/validation";
 import {reconcileCatalog,publicExtras,type ExtraState,type BagOption} from "../src/server/booking/ancillaries";
@@ -19,4 +19,14 @@ describe("checkout revisions",()=>{
  it("reconciles identical fresh rows when both service IDs change",()=>{const fresh={...bag,key:"fresh",serviceId:"provider-new"};const second={...fresh,key:"second",serviceId:"provider-other"};expect(reconcileCatalog([bag],[fresh,second],[{key:"old",passengerIndex:0,quantity:1}])).toEqual([{...fresh,key:"old"}])});
  it("never merges equal bags on different segments",()=>{const fresh={...bag,key:"fresh",serviceId:"provider-new",segmentKey:"seg2"};expect(reconcileCatalog([bag],[fresh],[{key:"old",passengerIndex:0,quantity:1}])).toHaveLength(2)});
  it("restores selected bags into a replacement prebook draft only when uniquely matched",()=>{const old:ExtraState={options:[bag],passengerTypes:[0],selected:[],version:0};const next:ExtraState={...old,options:[{...bag,key:"new"}],version:1};expect(remapBagSelections(publicExtras(old),publicExtras(next),[{key:"old",passengerIndex:0,quantity:1}])).toEqual([{key:"new",passengerIndex:0,quantity:1}])});
+});
+
+it("normalizes national phone numbers and includes international calling code choices",()=>{
+ expect(phoneCountries("ar").find(c=>c.code==="JO")).toMatchObject({dial:"+962",flag:"🇯🇴"});
+ expect(parseNationalPhone("0790123456","JO")).toEqual({phoneCountryCode:"+962",phoneNumber:"790123456"});
+ expect(parseNationalPhone("015123456789","DE")).toEqual({phoneCountryCode:"+49",phoneNumber:"15123456789"});
+ expect(parseNationalPhone("٠٧٩٠١٢٣٤٥٦","JO")).toEqual({phoneCountryCode:"+962",phoneNumber:"790123456"});
+ expect(parseNationalPhone("+4915123456789","JO")).toEqual({phoneCountryCode:"+49",phoneNumber:"15123456789"});
+ expect(parseNationalPhone("","JO")).toBeNull();
+ expect(parseNationalPhone("123","XX")).toBeNull();
 });

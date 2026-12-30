@@ -12,7 +12,7 @@ test("mobile checkout retains fields and bags, links policies, and renders the S
   else if(path==="public-settings")return route.fulfill({status:503,json:{error:"UNAVAILABLE"}});
   else if(path==="search")payload={offers:[{token,summary}]};
   else if(path==="verify")payload={summary,offerToken:token};
-  else if(path==="checkout"){checkoutCount++;payload=extras()}
+  else if(path==="checkout"){checkoutCount++;expect(route.request().postDataJSON().contact).toMatchObject({phoneCountryCode:"+49",phoneNumber:"15123456789"});payload=extras()}
   else if(path==="flight-extras-update"){selected=route.request().postDataJSON().selected;version++;payload=extras()}
   else if(path==="flight-extras-confirm")payload={booking:booking("PAYMENT_PENDING"),paymentReady:true};
   else if(path==="flight-extras-reopen")payload=extras();
@@ -25,12 +25,16 @@ test("mobile checkout retains fields and bags, links policies, and renders the S
  await page.getByRole("button",{name:"عرض تفاصيل الرحلة"}).click();
  await page.getByRole("button",{name:"المتابعة إلى بيانات المسافرين"}).click();
  const form=page.locator(".checkout-fields");
+ await expect(page.locator(".flight-passengers")).toBeVisible();
+ await expect(form.locator('[name="phone"]')).toHaveValue("");
+ await expect(form.locator('[name="phoneCountry"]')).toHaveValue("JO");
+ await form.locator('[name="phoneCountry"]').selectOption("DE");
  await expect(form.locator('input').first()).toHaveAttribute("name","email");
  await expect(form.locator('[name="p0documentNumber"]')).toHaveCount(0);
  await expect(form.locator('a[href="/terms"]')).toHaveAttribute("target","_blank");
  await expect(form.locator('a[href="/privacy"]')).toBeVisible();
  await expect(form.locator('a[href="/refund-policy"]')).toBeVisible();
- for(const [name,value] of Object.entries({email:"test@example.com",firstName:"Test",lastName:"User",phone:"+962 790123456",p0firstName:"Test",p0lastName:"User",p0birthday:"1990-01-01"}))await form.locator('[name="'+name+'"]').fill(value);
+ for(const [name,value] of Object.entries({email:"test@example.com",firstName:"Test",lastName:"User",phone:"015123456789",p0firstName:"Test",p0lastName:"User",p0birthday:"1990-01-01"}))await form.locator('[name="'+name+'"]').fill(value);
  await form.locator('[name="p0nationality"]').selectOption("JO");
  await form.locator('input[type="checkbox"]').check();
  await page.getByRole("button",{name:"المتابعة لاختيار الأمتعة"}).click();
@@ -39,6 +43,8 @@ test("mobile checkout retains fields and bags, links policies, and renders the S
  await expect(page.locator(".bag-option")).toHaveCount(1);
  await page.getByRole("button",{name:"الرجوع إلى بيانات المسافرين"}).click();
  await expect(form.locator('[name="email"]')).toHaveValue("test@example.com");
+ await expect(form.locator('[name="phoneCountry"]')).toHaveValue("DE");
+ await expect(form.locator('[name="phone"]')).toHaveValue("015123456789");
  await page.getByRole("button",{name:"المتابعة لاختيار الأمتعة"}).click();
  await expect(page.locator(".bag-stepper span")).toHaveText("1");
  await page.getByRole("button",{name:"المتابعة إلى الدفع"}).click();
