@@ -206,3 +206,5 @@ it("requires explicit matching transfer evidence for a cancelled flight",()=>{
  }
  expect(cancellationOutcome(raw,paid,due.details,"flights","2027-01-07T15:00:00Z").paymentStatus).toBe("REFUND_REVIEW");
 });
+
+it("accepts a freshly fetched quote with omitted expiry for a short local window",()=>{const {expiresAt,...fresh}=quote();const now=Date.now();expect(flightQuote([fresh],paid,now)?.expiresAt).toBe(now+60000);expect(flightQuote([{...fresh,expiresAt:"invalid"}],paid,now)).toBeNull();});

@@ -14,7 +14,9 @@ export function makeQuote(paid:Money,refund:Money,penalty:Money|null,confidence:
 export function flightQuote(items:unknown,paid:Money,now=Date.now(),financials?:FlightFinancials):Quote|null{
  if(!Array.isArray(items)||items.length!==1)return null;
  const x=items[0];if(!x||!["confirmed","estimated"].includes(x.confidence))return null;
- const expiresAt=Math.min(Date.parse(x.expiresAt),now+300000);
+ // Nuitee may omit expiresAt. A fresh quote is valid for local display for at most 60 seconds; confirmation always re-reads the provider.
+ if(x.expiresAt!=null&&typeof x.expiresAt!=="string")return null;
+ const expiresAt=x.expiresAt==null?now+60000:Math.min(Date.parse(x.expiresAt),now+300000);
  if(!Number.isFinite(expiresAt)||expiresAt<=now)return null;
  const refund=validMoney(x.refund?.display?.amount,x.refund?.display?.currency,paid);
  if(!refund||refund.amount>0&&x.isRefundable===false&&x.isVoidable===false)return null;
