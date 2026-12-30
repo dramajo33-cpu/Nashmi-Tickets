@@ -1,8 +1,10 @@
 "use client";
 import {useState,useRef} from "react";
-import {ArrowLeft,Luggage,Plane,SlidersHorizontal,X,Hotel,Ticket,CalendarDays,Sun,Moon} from "lucide-react";
+import {ArrowLeft,ArrowRight,Pencil,Luggage,Plane,SlidersHorizontal,X,Hotel,Ticket,CalendarDays,Sun,Moon} from "lucide-react";
 import {allowanceText,bagLabel} from "./FlightDetails";
 import {usePreferences} from "./Preferences";
+import {cityDisplay,type AirportLocation} from "@/shared/destinations";
+import type {SearchInput} from "@/server/providers/nuitee/validation";
 import type {Offer,OfferSummary,Segment} from "@/server/providers/nuitee/types";
 
 function legs(s:OfferSummary){
@@ -10,31 +12,44 @@ function legs(s:OfferSummary){
  const split=list.findIndex(seg=>seg.direction!==list[0].direction);
  return split>0?[list.slice(0,split),list.slice(split)]:list.length?[list]:[];
 }
-function Leg({list}:{list:Segment[]}){
+type AirportName=(code:string)=>string|undefined;
+function dayText(value:string,lang:string,year=false){
+ const d=new Date(value.slice(0,10)+"T12:00Z");
+ return Number.isFinite(d.getTime())?new Intl.DateTimeFormat(lang==="ar"?"ar":"en-GB",{calendar:"gregory",day:"numeric",month:"short",...(year?{year:"numeric"}:{}),numberingSystem:"latn",timeZone:"UTC"}).format(d):value.slice(0,10);
+}
+function RouteLine(){return <i className="jet-route-line" aria-hidden="true"><span/><Plane size={20} fill="currentColor"/><span/></i>}
+function AirportPoint({code,name,time,date}:{code:string;name?:string;time?:string;date?:string}){
+ return <div className="jet-airport"><b dir="ltr">{code}</b><span className="jet-airport-name" dir="auto">{name&&name!==code?name:""}</span>{time&&<strong dir="ltr">{time}</strong>}{date&&<small>{date}</small>}</div>
+}
+function Leg({list,label,airportName}:{list:Segment[];label:string;airportName:AirportName}){
  const {t,lang}=usePreferences(),a=list[0],z=list[list.length-1];
  const elapsed=(Date.parse(z.arrival)-Date.parse(a.departure))/60000;
  const duration=list.length===1?a.minutes:([a.departure,z.arrival].every(v=>/(?:Z|[+-]\d\d:\d\d)$/.test(v))&&elapsed>0?Math.round(elapsed):0);
- const date=(v:string)=>new Intl.DateTimeFormat(lang==="ar"?"ar-JO":"en-GB",{month:"short",day:"numeric",numberingSystem:"latn",timeZone:"UTC"}).format(new Date(v.slice(0,10)+"T12:00Z"));
- return <div className="jet-leg" dir="ltr">
- <div><b>{a.origin}</b><strong>{a.departure.slice(11,16)}</strong><small>{date(a.departure)}</small></div>
- <div className="jet-course"><small>{duration>0?Math.floor(duration/60)+"h "+duration%60+"m":list.length===1?a.flight:t("مع توقف","Connecting")}</small><i><Plane size={17} fill="currentColor"/></i><small>{list.length===1?t("مباشرة","Nonstop"):list.slice(1).map(s=>s.origin).join(" · ")}</small></div>
- <div><b>{z.destination}</b><strong>{z.arrival.slice(11,16)}</strong><small>{date(z.arrival)}</small></div>
- </div>
+ return <div className="jet-leg-block">
+ <span className="jet-leg-label">{label}</span>
+ <div className="jet-leg">
+ <AirportPoint code={a.origin} name={airportName(a.origin)} time={a.departure.slice(11,16)} date={dayText(a.departure,lang)}/>
+ <div className="jet-course"><small dir={duration>0?"ltr":"auto"}>{duration>0?Math.floor(duration/60)+"h "+duration%60+"m":t("مع توقف","Connecting")}</small><RouteLine/><small>{list.length===1?t("مباشرة","Nonstop"):t("توقف","Stop")+": "+list.slice(1).map(s=>s.origin).join(" · ")}</small></div>
+ <AirportPoint code={z.destination} name={airportName(z.destination)} time={z.arrival.slice(11,16)} date={dayText(z.arrival,lang)}/>
+ </div></div>
 }
-function Fare({item,select,best,more}:{item:Offer;select:(o:Offer)=>void;best:boolean;more:Offer[]}){
- const {format,t}=usePreferences(),o=item.summary,flight=o.kind==="flights";
- return <article className={"jet-ticket"+(flight?"":" jet-stay")}>
+
+function Fare({item,select,best,more,airportName}:{item:Offer;select:(o:Offer)=>void;best:boolean;more:Offer[];airportName:AirportName}){
+ const {format,t,lang}=usePreferences(),o=item.summary,flight=o.kind==="flights";
+ return <article className={"jet-ticket"+(flight?" jet-flight-ticket":" jet-stay")}>
  {!flight&&o.image&&<img src={o.image} alt="" loading="lazy"/>}
  <div className="jet-ticket-body">
  <header><span>{flight?<Plane size={18}/>:<Hotel size={18}/>}</span><h3 dir="auto">{o.title}</h3>
  {best&&<small>{t("الأرخص","Lowest price")}</small>}</header>
- {flight?legs(o).map((list,i)=><Leg key={i} list={list}/>):<><p>{o.subtitle}</p><p><strong className="jet-stars">{"★".repeat(Math.max(0,Math.min(5,Math.round(o.stars||0))))}</strong> {o.board}</p>
+ {flight?legs(o).map((list,i)=><Leg key={i} list={list} label={i===0?t("الذهاب","Outbound"):t("العودة","Return")} airportName={airportName}/>):<><p>{o.subtitle}</p><p><strong className="jet-stars">{"★".repeat(Math.max(0,Math.min(5,Math.round(o.stars||0))))}</strong> {o.board}</p>
  {o.fees?.filter(f=>!f.included).map((fee,i)=><small key={i}>{t("رسوم إضافية في الفندق","Additional property fee")} {fee.amount} {fee.currency}</small>)}</>}
- {flight&&!!o.baggage?.length&&<div className="jet-bags"><Luggage size={14}/>{Array.from(new Set(o.baggage.map(b=>bagLabel(b.type,t)+" · "+allowanceText(b,t)))).join(" / ")}</div>}
+ {flight?<div className="jet-ticket-meta">
+ {!!o.baggage?.length&&<div className="jet-bags"><Luggage size={14}/>{Array.from(new Set(o.baggage.map(b=>bagLabel(b.type,t)+" · "+allowanceText(b,t)))).join(" / ")}</div>}
  <small className="jet-policy"><Ticket size={15}/>{o.refundable===true?t("قابل للاسترداد وفق الشروط","Refundable subject to terms"):o.refundable===false?t("تطبق قيود الاسترداد","Refund restrictions apply"):t("راجع شروط السعر","Review fare conditions")}</small>
+ </div>:<small className="jet-policy"><Ticket size={15}/>{o.refundable===true?t("قابل للاسترداد وفق الشروط","Refundable subject to terms"):o.refundable===false?t("تطبق قيود الاسترداد","Refund restrictions apply"):t("راجع شروط السعر","Review fare conditions")}</small>}
  </div>
  <div className="jet-ticket-foot"><div><small>{t("السعر الإجمالي","Total price")}</small><b>{format(o.price)}</b></div>
- <button className="primary" onClick={()=>select(item)}>{flight?t("عرض تفاصيل الرحلة","View flight details"):t("اختيار العرض","Select offer")}</button></div>
+ <button className="primary" onClick={()=>select(item)}>{flight?t("عرض تفاصيل الرحلة","View flight details"):t("اختيار العرض","Select offer")}{flight&&(lang==="ar"?<ArrowLeft size={17} aria-hidden="true"/>:<ArrowRight size={17} aria-hidden="true"/>)}</button></div>
  {more.length>0&&<details className="jet-rooms"><summary>{t("بقية عروض الفندق","Other room offers")} ({more.length})</summary>
  {more.map(option=><div key={option.token}>
  <strong dir="auto">{option.summary.subtitle}</strong><p>{option.summary.board} · {option.summary.refundable===true?t("قابل للاسترداد وفق الشروط","Refundable subject to terms"):option.summary.refundable===false?t("تطبق قيود الاسترداد","Refund restrictions apply"):t("راجع الشروط","Review terms")}</p>
@@ -43,8 +58,10 @@ function Fare({item,select,best,more}:{item:Offer;select:(o:Offer)=>void;best:bo
  </div>)}</details>}
  </article>
 }
-export function JourneyResults({offers,flight,route,edit,select}:{offers:Offer[];flight:boolean;route:string;edit:()=>void;select:(o:Offer)=>void}){
- const {format,t}=usePreferences(),dialog=useRef<HTMLDialogElement>(null);
+export function JourneyResults({offers,flight,route,input,knownAirports,edit,select}:{offers:Offer[];flight:boolean;route:string;input:SearchInput;knownAirports:Record<string,AirportLocation>;edit:()=>void;select:(o:Offer)=>void}){
+ const {format,t,lang,settings}=usePreferences(),dialog=useRef<HTMLDialogElement>(null);
+ const airportName:AirportName=code=>{const a=knownAirports[code];return a?cityDisplay(a.city||a.name,lang):settings.destinations.find(d=>d.code===code)?.[lang]};
+ const flightInput=input.kind==="flights"?input:null;
  const [fast,setFast]=useState(false),[direct,setDirect]=useState(false),[flex,setFlex]=useState(false);
  const [cap,setCap]=useState(100),[depart,setDepart]=useState(-1),[arrive,setArrive]=useState(-1);
  const prices=offers.map(o=>o.summary.price.amount),lo=prices.length?Math.min(...prices):0,hi=prices.length?Math.max(...prices):0;
@@ -67,14 +84,22 @@ export function JourneyResults({offers,flight,route,edit,select}:{offers:Offer[]
  const controls=<><button aria-pressed={!fast} onClick={()=>setFast(false)}>{t("الأرخص","Cheapest")}</button>
  {flight&&<><button aria-pressed={fast} onClick={()=>setFast(true)}>{t("الأسرع","Fastest")}</button><button aria-pressed={direct} onClick={()=>setDirect(!direct)}>{t("مباشرة فقط","Direct only")}</button></>}
  <button aria-pressed={flex} onClick={()=>setFlex(!flex)}>{t("قابلة للاسترداد","Refundable")}</button></>;
- return <section className="jet-results">
+ return <section className={"jet-results"+(flight?" jet-flight-results":"")}>
  <div className="jet-results-inner">
- <div className="jet-tools"><button onClick={edit}><ArrowLeft size={17}/>{t("تعديل البحث","Edit search")}</button><h1>{flight?t("نتائج الرحلات","Flight results"):t("نتائج الفنادق","Hotel results")}</h1>
+ {flight&&flightInput?<div className="jet-flight-heading">
+ <div className="jet-results-hero"><div className="jet-results-hero-copy"><h1>{t("نتائج الرحلات","Flight results")}</h1>
+ <div className="jet-tools"><button onClick={edit}><Pencil size={17} aria-hidden="true"/>{t("تعديل البحث","Edit search")}</button>
+ <button onClick={()=>dialog.current?.showModal()}><SlidersHorizontal size={17} aria-hidden="true"/>{t("تصفية","Filter")}</button></div></div></div>
+ <div className="jet-trip-summary"><div className="jet-trip-route"><AirportPoint code={flightInput.origin} name={airportName(flightInput.origin)}/><div className="jet-course"><RouteLine/></div><AirportPoint code={flightInput.destination} name={airportName(flightInput.destination)}/></div>
+ <div className="jet-trip-meta"><span><CalendarDays size={15} aria-hidden="true"/><span>{dayText(flightInput.date,lang,!flightInput.returnDate||flightInput.returnDate.slice(0,4)!==flightInput.date.slice(0,4))}{flightInput.returnDate&&<> – {dayText(flightInput.returnDate,lang,true)}</>}</span></span><span className="jet-result-count">{sorted.length} {t("من","of")} {offers.length} {t("عرض","offers")}</span></div></div>
+ </div>:<>
+ <div className="jet-tools"><button onClick={edit}><ArrowLeft size={17}/>{t("تعديل البحث","Edit search")}</button><h1>{t("نتائج الفنادق","Hotel results")}</h1>
  <button onClick={()=>dialog.current?.showModal()}><SlidersHorizontal size={17}/>{t("تصفية","Filter")}</button></div>
- <div className="jet-route" dir={flight?"ltr":"auto"}>{flight?<><b>{route.split(" ")[0]}</b><span className="jet-course"><i><Plane size={19} fill="currentColor"/></i></span><b>{route.split(" ").at(-1)}</b></>:route}</div>
- <p>{sorted.length} {t("من","of")} {offers.length} {t("عرض","offers")} {!flight&&<>· {groups.size} {t("فندق","hotels")}</>} {first&&<>· <bdi dir="ltr">{first.date}{first.endDate?" → "+first.endDate:""}</bdi></>}</p>
+ <div className="jet-route" dir="auto">{route}</div>
+ <p>{sorted.length} {t("من","of")} {offers.length} {t("عرض","offers")} · {groups.size} {t("فندق","hotels")} {first&&<>· <bdi dir="ltr">{first.date}{first.endDate?" → "+first.endDate:""}</bdi></>}</p>
+ </>}
  <div className="jet-chips">{controls}</div>
- {sorted.length?<div className="jet-grid">{Array.from(groups.values()).map(([o,...more],i)=><Fare item={o} more={more} select={select} best={!fast&&i===0} key={o.token}/>)}</div>:
+ {sorted.length?<div className="jet-grid">{Array.from(groups.values()).map(([o,...more],i)=><Fare item={o} more={more} select={select} best={!fast&&i===0} airportName={airportName} key={o.token}/>)}</div>:
  <div className="empty"><h3>{t("لم نجد عروضًا مطابقة","No matching offers")}</h3><button className="primary" onClick={offers.length?reset:edit}>{offers.length?t("مسح الفلاتر","Reset filters"):t("تعديل البحث","Edit search")}</button></div>}
  </div>
  <dialog ref={dialog} className="jet-filter" aria-label={t("تصفية النتائج","Filter results")}>

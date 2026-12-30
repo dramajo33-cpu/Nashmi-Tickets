@@ -33,7 +33,7 @@ export function SearchExperience({initial="flights",home=false}:{initial?:Kind;h
  const airportName=(code:string)=>knownAirports[code]?airportChoice(knownAirports[code],lang).label:settings.destinations.find(d=>d.code===code)?.[lang]??code;
  const route=flight?airportName(origin)+" – "+airportName(destination):cityDisplay(city,lang);
  if(offers!==null&&lastInput)return <>
- <JourneyResults offers={offers} flight={flight} route={flight?origin+" → "+destination:cityDisplay(city,lang)} edit={()=>{setOffers(null);window.scrollTo({top:0})}} select={setSelected}/>
+ <JourneyResults offers={offers} flight={flight} input={lastInput} knownAirports={knownAirports} route={flight?origin+" → "+destination:cityDisplay(city,lang)} edit={()=>{setOffers(null);window.scrollTo({top:0})}} select={setSelected}/>
  {selected&&<Checkout key={selected.token} offer={selected} search={lastInput} offers={offers} onSelect={setSelected} onClose={()=>setSelected(null)}/>}</>;
  return <><section className="jet-sky" data-kind={kind}><div className="jet-intro">
  <h1>{flight?t("إلى أين نسافر؟","Where to next?"):hotel?t("أين تودّ الإقامة؟","Where will you stay?"):t("اكتشف وجهة جديدة","Explore somewhere new")}</h1>

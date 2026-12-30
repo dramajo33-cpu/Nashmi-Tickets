@@ -215,3 +215,129 @@
  .nt-storefront .nav-wrap .jet-brand span span{display:inline}
  [dir=ltr] .nt-storefront .jet-sky:is([data-kind=flights],[data-kind=hotels]) .jet-intro h1{font-size:21px}
 }
+
+/* Flight-only results: photographic heading, route summary and ticket hierarchy.
+   Existing hotel results, shell, checkout and dialog semantics remain unchanged. */
+.nt-storefront .jet-flight-results{
+ --result-bg:#141948;--result-border:#4c58a1;--result-tint:#1d2558;
+ background:var(--result-bg);padding-top:0;
+}
+.nt-storefront .jet-flight-results::before{display:none}
+.jet-flight-heading{position:relative}
+.jet-results-hero{
+ position:relative;isolation:isolate;min-height:clamp(165px,46vw,300px);
+ display:flex;align-items:center;padding:18px 16px 24px;
+}
+.jet-results-hero::before{
+ content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+ background:linear-gradient(90deg,transparent 11%,#14194822 28%,#141948cf 59%,#141948 94%),linear-gradient(180deg,transparent 62%,#141948 100%) left top/100% 36vw no-repeat,url('/cards/flights.webp') left top/108% auto no-repeat,var(--result-bg);
+}
+[dir=ltr] .jet-results-hero::before{transform:scaleX(-1)}
+.jet-results-hero-copy{width:53%;margin-inline-end:auto;display:grid;gap:14px;min-width:0}
+.jet-results-hero-copy h1{font-size:clamp(22px,3.8vw,40px);line-height:1.32;letter-spacing:-.02em;color:white;text-shadow:0 2px 6px #101436bb}
+.jet-results-hero .jet-tools{justify-content:flex-start;gap:6px;flex-wrap:wrap}
+.jet-results-hero .jet-tools button{border:1px solid #8794da;background:#151b46bf;color:#fff;min-height:40px;padding:8px 12px}
+.jet-results-hero .jet-tools button svg{display:block;transform:none;width:17px;height:17px;flex-shrink:0}
+.jet-trip-summary{
+ position:relative;isolation:isolate;margin-top:-3px;border:1px solid var(--result-border);border-radius:20px;
+ padding:17px 19px 13px;background:linear-gradient(145deg,#222b64,#171c47 70%);
+ color:#f7f8ff;box-shadow:0 8px 24px #080d3020;
+}
+.jet-trip-route,.jet-flight-ticket .jet-leg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) minmax(0,1fr);align-items:center;gap:12px}
+.jet-airport{min-width:0;display:grid;gap:3px;text-align:start}
+.jet-airport:last-child{text-align:end}
+[dir=rtl] .jet-flight-results .jet-airport{text-align:right}
+[dir=rtl] .jet-flight-results .jet-airport:last-child{text-align:left}
+[dir=ltr] .jet-flight-results .jet-airport{text-align:left}
+[dir=ltr] .jet-flight-results .jet-airport:last-child{text-align:right}
+.jet-flight-results .jet-airport :is(b,strong,span,small){text-align:inherit}
+.jet-airport b{font-size:clamp(24px,4.7vw,34px);line-height:1.15;font-weight:800;letter-spacing:-.035em}
+.jet-airport-name{font-size:13px;font-weight:500;line-height:1.3;min-height:1.3em;overflow-wrap:anywhere;unicode-bidi:isolate}
+.jet-trip-summary .jet-airport-name{color:#c6cef2}
+.jet-route-line{display:flex!important;position:relative;align-items:center;justify-content:center;gap:0;min-height:22px;height:auto!important;min-width:0;color:var(--gold)}
+.jet-route-line>span{display:block;position:relative;flex:1;border-top:1px dashed currentColor}
+.jet-route-line>span:first-child:before,.jet-route-line>span:last-child:after{content:"";position:absolute;top:-4px;width:7px;height:7px;background:currentColor;border-radius:50%}
+.jet-route-line>span:first-child:before{inset-inline-start:0}.jet-route-line>span:last-child:after{inset-inline-end:0}
+.jet-course .jet-route-line::before,.jet-course .jet-route-line::after{display:none}
+.jet-course .jet-route-line svg{position:static;color:var(--gold);transform:rotate(45deg);width:22px;height:22px;flex-shrink:0}
+[dir=rtl] .jet-course .jet-route-line svg{transform:rotate(225deg)}
+.jet-trip-meta{display:flex;align-items:center;justify-content:center;gap:11px;margin-top:12px;padding-top:11px;border-top:1px solid #ffffff20;font-size:13px;color:#e3e7ff;flex-wrap:wrap;text-align:center}
+.jet-trip-meta>span{display:flex;align-items:center;gap:6px;justify-content:center;min-width:0}
+.jet-trip-meta svg{color:var(--gold);flex-shrink:0}
+.jet-result-count{border-inline-start:1px solid #ffffff3b;padding-inline-start:11px}
+.jet-flight-results .jet-results-inner>.jet-chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:12px 0 15px}
+.jet-flight-results .jet-results-inner>.jet-chips button{border:1px solid #53609c;min-width:0;min-height:42px;white-space:normal;line-height:1.35;padding:7px 4px;color:#f5f6ff;background:#1a2050;font-size:13px}
+.jet-flight-results .jet-results-inner>.jet-chips button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#171a3e;font-weight:750}
+.jet-flight-results .jet-grid{align-items:stretch}
+.jet-flight-ticket{
+ --ticket-line:#d8ddeb;--ticket-panel:#fff;--ticket-soft:#f2f4fb;--ticket-ink:#131936;--ticket-muted:#59627c;
+ display:flex;flex-direction:column;background:var(--ticket-panel);color:var(--ticket-ink);
+ border:1px solid var(--ticket-line);border-radius:20px;box-shadow:0 6px 24px #05091f1a;
+}
+[data-theme=dark] .jet-flight-ticket{
+ --ticket-line:#404d8b;--ticket-panel:#19204e;--ticket-soft:#222a60;--ticket-ink:#f7f8ff;--ticket-muted:#c1c9eb;
+}
+.jet-flight-ticket .jet-ticket-body{display:flex;flex-direction:column;flex:1;min-width:0;padding:16px 18px 14px}
+.jet-flight-ticket header{margin-bottom:13px;gap:9px}
+.jet-flight-ticket header>span{color:#b37c00;background:#fff2c4;border:1px solid #f2c349;border-radius:10px;width:37px;height:37px}
+[data-theme=dark] .jet-flight-ticket header>span{background:#242d62;color:var(--gold);border-color:#b68b24}
+.jet-flight-ticket header h3{min-width:0;overflow-wrap:anywhere;font-weight:750}
+.jet-flight-ticket header small{background:var(--gold);color:#1a1d3d;font-weight:800;font-size:12px;padding:6px 9px;border-radius:8px;text-align:center;white-space:normal}
+.jet-leg-block{min-width:0}
+.jet-leg-block+.jet-leg-block{border-top:1px solid var(--ticket-line);padding-top:12px;margin-top:13px}
+.jet-leg-label{display:table;margin-bottom:7px;padding:2px 8px;border-radius:20px;background:var(--ticket-soft);color:var(--ticket-ink);font-weight:700;font-size:11px;line-height:1.5}
+.jet-flight-ticket .jet-leg{gap:9px;justify-content:initial}
+.jet-flight-ticket .jet-leg>div:not(.jet-course){gap:2px;min-width:0}
+.jet-flight-ticket .jet-airport:last-child{text-align:end}
+.jet-flight-ticket .jet-airport b{font-size:24px;line-height:1.2}
+.jet-flight-ticket .jet-airport-name,.jet-flight-ticket .jet-leg small{color:var(--ticket-muted);font-size:12px;line-height:1.4}
+.jet-flight-ticket .jet-airport strong{font-size:22px;line-height:1.3;font-weight:800}
+.jet-flight-ticket .jet-course{max-width:none;min-width:0;gap:4px;color:var(--ticket-muted);align-self:center;overflow-wrap:anywhere}
+.jet-flight-ticket .jet-course .jet-route-line{color:#bc8500}
+[data-theme=dark] .jet-flight-ticket .jet-course .jet-route-line{color:var(--gold)}
+.jet-flight-ticket .jet-bags,.jet-flight-ticket .jet-policy{color:var(--ticket-muted);display:flex;align-items:flex-start;gap:7px;font-size:12px;line-height:1.65;overflow-wrap:anywhere}
+.jet-flight-ticket .jet-ticket-meta{margin-top:13px;padding-top:10px;border-top:1px solid var(--ticket-line);min-height:56px}
+.jet-flight-ticket .jet-bags{margin-top:0;padding:0}
+.jet-flight-ticket .jet-policy{margin-top:6px}
+.jet-flight-ticket .jet-bags svg,.jet-flight-ticket .jet-policy svg{color:#b78100;width:17px;height:17px;margin-top:2px;flex-shrink:0}
+[data-theme=dark] .jet-flight-ticket .jet-bags svg,[data-theme=dark] .jet-flight-ticket .jet-policy svg{color:var(--gold)}
+.nt-storefront .jet-flight-ticket .jet-ticket-foot{border-top:1px dashed var(--ticket-line);padding:17px 18px;gap:9px;flex-wrap:nowrap;align-items:center}
+.jet-flight-ticket .jet-ticket-foot::before,.jet-flight-ticket .jet-ticket-foot::after{background:var(--result-bg);width:20px;height:20px;top:-11px;border:1px solid var(--ticket-line);left:-11px}
+.jet-flight-ticket .jet-ticket-foot::after{left:auto;right:-11px}
+.jet-flight-ticket .jet-ticket-foot>div{flex:1;min-width:0}
+.jet-flight-ticket .jet-ticket-foot small{color:var(--ticket-muted);font-size:12px}
+.jet-flight-ticket .jet-ticket-foot b{color:var(--ticket-ink);font-size:clamp(18px,4.8vw,25px);line-height:1.3;overflow-wrap:anywhere}
+.jet-flight-ticket .jet-ticket-foot .primary{display:flex;align-items:center;justify-content:center;gap:5px;max-width:56%;min-height:43px;padding:10px 12px;font-size:13px;line-height:1.35;background:var(--blue)}
+.jet-flight-ticket .jet-ticket-foot .primary svg{flex-shrink:0}
+@media(min-width:761px){
+ .jet-results-hero::before{background-size:auto,100% 100%,70% auto,auto;background-position:left center; background-repeat:no-repeat}
+ .jet-results-hero-copy{width:46%;gap:20px}
+ .jet-trip-summary{padding:22px 30px}
+ .jet-flight-ticket .jet-ticket-body{padding:19px 22px 16px}
+}
+@media(max-width:760px){
+ .nt-storefront .jet-flight-results{padding-inline:14px}
+ .jet-results-hero{margin-inline:-14px;padding-inline:14px;min-height:clamp(148px,44vw,290px)}
+ .jet-results-hero-copy{width:51%;gap:11px}
+ .jet-results-hero .jet-tools{display:grid;grid-template-columns:1.2fr 1fr;gap:5px}
+ .jet-results-hero .jet-tools button{font-size:11px;padding:6px 5px;min-height:38px;white-space:normal;gap:3px;line-height:1.25}
+ .jet-results-hero .jet-tools button svg{width:14px;height:14px}
+ .jet-trip-summary{padding:13px 15px 11px}
+ .jet-trip-meta{font-size:11px;gap:7px;padding-top:9px;margin-top:10px}
+ .jet-result-count{padding-inline-start:7px}
+ .jet-trip-meta svg{width:13px}
+ .jet-flight-results .jet-results-inner>.jet-chips button{font-size:11px}
+ .jet-flight-ticket .jet-ticket-body{padding-inline:15px}
+ .jet-flight-ticket .jet-ticket-foot{padding-inline:15px}
+}
+@media(max-width:355px){
+ .jet-results-hero-copy h1{font-size:20px}
+ .jet-results-hero .jet-tools button{font-size:10px}
+ .jet-results-hero .jet-tools button svg{width:12px;height:12px}
+ .jet-flight-results .jet-results-inner>.jet-chips{gap:4px}
+ .jet-flight-results .jet-results-inner>.jet-chips button{font-size:10px;padding-inline:3px}
+ .jet-trip-route,.jet-flight-ticket .jet-leg{gap:6px}
+ .jet-flight-ticket .jet-airport b{font-size:22px}
+ .jet-flight-ticket .jet-airport strong{font-size:20px}
+ .jet-flight-ticket .jet-ticket-foot .primary{font-size:12px;padding-inline:8px}
+}
