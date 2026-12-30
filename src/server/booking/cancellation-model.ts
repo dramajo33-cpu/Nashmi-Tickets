@@ -2,7 +2,7 @@ import {readFlightFinancials,refundBalance,type FlightFinancials} from "./refund
 import {round,minor,type Money} from "../pricing/money";
 export type Destination="original_payment"|"agency_deposit"|"voucher"|"bsp_settlement"|"manual"|"unknown";
 export type Quote={paid:Money;refund:Money;penalty:Money|null;eligibility:"full"|"partial"|"none";confidence:"confirmed"|"estimated";destination:Destination;expiresAt:number;estimated:true;financials?:FlightFinancials};
-export type CancellationDetails={requestedAt:string|null;confirmedAt:string|null;checkedAt:string|null;quote:Quote|null;final:{refund:Money|null;penalty:Money|null;destination:Destination}|null;refundIssuedAt:string|null;attention:string|null;refundRevision?:number;financials?:FlightFinancials};
+export type CancellationDetails={requestedAt:string|null;confirmedAt:string|null;checkedAt:string|null;quote:Quote|null;final:{refund:Money|null;penalty:Money|null;destination:Destination}|null;transferred?:Money|null;refundIssuedAt:string|null;attention:string|null;refundRevision?:number;financials?:FlightFinancials};
 export const destination=(v:unknown):Destination=>["original_payment","agency_deposit","voucher","bsp_settlement","manual"].includes(String(v))?v as Destination:"unknown";
 export function validMoney(amount:unknown,currency:unknown,paid:Money):Money|null{
  if(typeof amount!=="number"||!Number.isFinite(amount)||amount<0||currency!==paid.currency||minor(amount,paid.currency)>minor(paid.amount,paid.currency))return null;
@@ -53,28 +53,57 @@ export function cancellationOutcome(raw:any,paid:Money,previous:CancellationDeta
  const c=x?.cancellation??x;
  const cur=c?.currency??x?.currency;
  let refund=validMoney(c?.refund_amount,cur,paid),penalty=validMoney(c?.cancellation_fee,cur,paid);
- // Hotel GET reports cumulative card refunds separately from cancellation.
- const hotelRefunded=kind==="hotels"&&x.paymentStatus==="refunded"&&typeof x.refundedAt==="string"&&Date.parse(x.refundedAt)<=Date.parse(now)
-  ?validMoney(x.amountRefunded,x.currency,paid):null;
- if(hotelRefunded?.amount){
-  refund=hotelRefunded;
-  if(!penalty&&previous.final?.refund?.amount===refund.amount)penalty=previous.final.penalty;
+ // The cancel response establishes the entitlement. Hotel GET reports a
+ // cumulative transfer, never a new entitlement or a fee.
+ const hotel=kind==="hotels";
+ const reported=hotel&&(x.paymentStatus==="refunded"||x.amountRefunded>0||!!x.refundedAt);
+ const transfer=reported?validMoney(x.amountRefunded,x.currency,paid):null;
+ const transferred=transfer?.amount===x.amountRefunded?transfer:null;
+ const prior=previous.final;
+ const conflictingDue=hotel&&c.refund_amount!=null&&(
+  !refund||refund.amount!==c.refund_amount||
+  (prior?.refund!=null&&(refund.amount!==prior.refund.amount||refund.currency!==prior.refund.currency))
+ );
+ const conflictingFee=hotel&&c.cancellation_fee!=null&&(
+  !penalty||penalty.amount!==c.cancellation_fee||
+  (prior?.penalty!=null&&prior.penalty.amount!==penalty.amount)
+ );
+ if(hotel&&prior?.refund){
+  refund=prior.refund;
+  penalty=prior.penalty??penalty;
  }
  // A zero/zero response is often a placeholder while the airline computes refund.
  if(refund?.amount===0&&(!penalty||penalty.amount===0))refund=null;
  if(refund?.amount===0&&penalty&&minor(penalty.amount,paid.currency)<minor(basis.amount,paid.currency)&&c?.refund_type!=="none")refund=null;
  if(refund===null&&previous.final?.refund){refund=previous.final.refund;penalty=previous.final.penalty}
  const dest=destination(c?.destination??previous.final?.destination??(kind==="hotels"?"original_payment":"unknown"));
- if(previous.refundIssuedAt)return {status:"CANCELLED",paymentStatus:"REFUND_ISSUED",details:{...previous,checkedAt:now}};
+
  const balance=refundBalance(paid,refund,penalty,financials);
- const prior=previous.final;
  const changed=!!prior?.refund&&!!refund&&(
   prior.refund.amount!==refund.amount||prior.refund.currency!==refund.currency||
   prior.penalty?.amount!==penalty?.amount||prior.penalty?.currency!==penalty?.currency||prior.destination!==dest
  );
  const refundRevision=(previous.refundRevision??0)+(changed?1:0);
- const issued=!!hotelRefunded?.amount&&dest==="original_payment"&&!balance.inconsistent&&
-  (!prior?.refund||prior.refund.amount===hotelRefunded.amount);
- const paymentStatus=issued?"REFUND_ISSUED":balance.inconsistent?"REFUND_REVIEW":refund?.amount===0?"NO_REFUND":refund&&dest==="original_payment"?"REFUND_PENDING":"REFUND_REVIEW";
- return {status:"CANCELLED",paymentStatus,details:{...previous,refundIssuedAt:issued?x.refundedAt:null,confirmedAt:previous.confirmedAt??now,checkedAt:now,refundRevision,final:{refund,penalty,destination:dest},attention:paymentStatus==="REFUND_REVIEW"?"refund_review":null}};
+ const conflict=conflictingDue||conflictingFee||previous.attention==="entitlement_conflict";
+ const issued=!conflict&&!balance.inconsistent&&!balance.unallocated&&dest==="original_payment"&&
+  !!refund&&!!transferred?.amount&&
+  transferred.amount===refund.amount&&transferred.currency===refund.currency&&
+  x.paymentStatus==="refunded"&&validRefundDate(x.refundedAt,now);
+ const mismatch=conflict||reported||previous.attention==="transfer_mismatch";
+ const paymentStatus=issued?"REFUND_ISSUED":mismatch||balance.inconsistent?"REFUND_REVIEW":
+  refund?.amount===0?"NO_REFUND":refund&&dest==="original_payment"?"REFUND_PENDING":"REFUND_REVIEW";
+ const attention=issued?null:conflict?"entitlement_conflict":mismatch?"transfer_mismatch":
+  paymentStatus==="REFUND_REVIEW"?"refund_review":null;
+ return {status:"CANCELLED",paymentStatus,details:{...previous,transferred:transferred??previous.transferred??null,
+  refundIssuedAt:issued?x.refundedAt:null,confirmedAt:previous.confirmedAt??now,checkedAt:now,refundRevision,
+  final:{refund,penalty,destination:dest},attention}};
+}
+function validRefundDate(value:unknown,now:string){
+ return typeof value==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(value)&&Date.parse(value)<=Date.parse(now);
+}
+export function verifiedTransfer(details:CancellationDetails){
+ const due=details.final?.refund,actual=details.transferred;
+ return !details.attention&&details.final?.destination==="original_payment"&&!!due&&!!actual&&
+  actual.amount>0&&actual.amount===due.amount&&actual.currency===due.currency&&
+  validRefundDate(details.refundIssuedAt,new Date().toISOString());
 }

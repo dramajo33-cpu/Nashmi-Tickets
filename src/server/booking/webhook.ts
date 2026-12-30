@@ -1,13 +1,12 @@
-import {timingSafeEqual,randomUUID} from "node:crypto";
-import {and,eq,or} from "drizzle-orm";
+import {timingSafeEqual} from "node:crypto";
+import {eq,or} from "drizzle-orm";
 import {db} from "@/database/db";
-import {bookings,bookingEvents,providerWebhookEvents} from "@/database/schema";
+import {bookings,providerWebhookEvents} from "@/database/schema";
 import {config} from "@/config/env";
 import {AppError} from "../errors";
 import {reconcile} from "./service";
 import {reconcileCancellation} from "./cancellation";
 import {validMoney} from "./cancellation-model";
-import {notifyCancellation} from "../email/cancellation";
 function equal(a:string,b:string){const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y)}
 export async function cancellationWebhook(req:Request){
  const token=process.env.NUITEE_WEBHOOK_TOKEN;if(!token||token.length<32)throw new AppError("SERVICE_UNAVAILABLE",503);
@@ -46,13 +45,9 @@ export async function cancellationWebhook(req:Request){
  }
  if(!["CANCEL_PENDING","CANCELLED"].includes(b.status))return {ok:true};
  if(event.event_name==="booking.refund"){
-  // Only an authenticated, matching hotel refund issuance event is settlement evidence.
-  const final=b.cancellationDetails?.final;
-  const amount=validMoney(r?.refund_amount??r?.amountRefunded,r?.currency,{amount:Number(b.price),currency:b.currency});
-  if(b.kind==="hotels"&&b.status==="CANCELLED"&&final?.refund&&amount&&amount.amount>0&&amount.amount===final.refund.amount&&final.destination==="original_payment"&&b.paymentStatus==="REFUND_PENDING"){
-   const [updated]=await db().update(bookings).set({paymentStatus:"REFUND_ISSUED",cancellationDetails:{...b.cancellationDetails!,refundIssuedAt:new Date().toISOString(),attention:null},updatedAt:new Date()}).where(and(eq(bookings.id,b.id),eq(bookings.paymentStatus,"REFUND_PENDING"),eq(bookings.refund,String(amount.amount)),eq(bookings.refundCurrency,amount.currency))).returning();
-   if(updated){await db().insert(bookingEvents).values({id:randomUUID(),bookingId:b.id,status:updated.status,paymentStatus:updated.paymentStatus});try{await notifyCancellation(updated)}catch{}}
-  }else if(b.paymentStatus!=="REFUND_ISSUED"){await reconcileCancellation(b);throw new AppError("SERVICE_UNAVAILABLE",503)}
+  // The event may describe one instalment. Verify the cumulative total via GET.
+  const updated=await reconcileCancellation(b,true);
+  if(updated.paymentStatus!=="REFUND_ISSUED")throw new AppError("SERVICE_UNAVAILABLE",503);
  }else {
   const update=await reconcileCancellation(b, event.event_name==="flight.book.cancelled"||event.event_name==="booking.cancel");
   // If a concurrent read held the lease, do not acknowledge a corrected amount until the

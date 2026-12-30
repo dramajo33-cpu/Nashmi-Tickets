@@ -24,9 +24,16 @@ describe("refund email evidence gates",()=>{
   expect(mock.deliver.mock.calls.map(c=>c[2])).not.toContain("refund-issued");
  });
  it("sends issuance confirmation exclusively with evidence timestamp and issued status",async()=>{
-  await notifyCancellation({...row,paymentStatus:"REFUND_ISSUED",cancellationDetails:{...initial,refundIssuedAt:"2026-12-29T18:00:00Z"}});
+  await notifyCancellation({...row,paymentStatus:"REFUND_ISSUED",cancellationDetails:{...initial,transferred:{amount:20,currency:"USD"},refundIssuedAt:"2026-12-29T18:00:00Z"}});
   expect(mock.deliver.mock.calls.map(c=>c[2])).toContain("refund-issued");
   mock.deliver.mockClear();await notifyCancellation({...row,paymentStatus:"REFUND_ISSUED"});
   expect(mock.deliver.mock.calls.map(c=>c[2])).not.toContain("refund-issued");
  });
+});
+
+it("blocks a stale issuance flag even when a timestamp exists",async()=>{
+ for(const transferred of [null,{amount:15,currency:"USD"},{amount:20,currency:"EUR"}]){
+  await notifyCancellation({...row,paymentStatus:"REFUND_ISSUED",cancellationDetails:{...initial,transferred,refundIssuedAt:"2025-01-01T10:00:00Z"}});
+ }
+ expect(mock.deliver.mock.calls.map(c=>c[2])).not.toContain("refund-issued");
 });

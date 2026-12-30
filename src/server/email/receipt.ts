@@ -6,7 +6,7 @@ export type NotificationKind="pending"|"payment"|"confirmation";
 export function renderBookingEmail(b:ReceiptBooking,d:ReceiptDetails,kind:NotificationKind){
  const ar=d.language==="ar",t=(a:string,e:string)=>ar?a:e;
  const s=b.summary as OfferSummary;
- const subject=kind==="pending"?t("استلمنا طلب حجزك – Nashmi Tickets","Nashmi Tickets booking request received"):kind==="confirmation"?t("تأكيد حجز Nashmi Tickets","Nashmi Tickets booking confirmed"):t("تأكيد استلام الدفع – Nashmi Tickets","Nashmi Tickets payment received");
+ const subject=kind==="pending"?t("استلمنا طلب حجزك – Nashmi Tickets","Nashmi Tickets booking request received"):kind==="confirmation"?t("تأكيد حجز واستلام الدفع – Nashmi Tickets","Nashmi Tickets booking confirmed and payment received"):t("تأكيد استلام الدفع – Nashmi Tickets","Nashmi Tickets payment received");
  const names=(b.kind==="flights"?d.passengers:d.guests)??[];
  const lines=[t("مرحبًا","Hello")+" "+d.contact.firstName+",",
   kind==="pending"?t("استلم المزود طلب حجزك، لكنه لم يؤكد الدفع بعد. لا تدفع مرة أخرى. سنتابع حالة الحجز تلقائيًا حتى ورود نتيجة مؤكدة.","The provider received your booking request, but payment has not yet been confirmed. Do not pay again. We will automatically check for a confirmed result."):b.status==="CONFIRMED"?t("تم تأكيد حجزك واستلام الدفع.","Your booking and payment are confirmed."):t("تم تأكيد استلام الدفع. حجزك بانتظار تأكيد المزود، ولا تحتاج إلى الدفع مرة أخرى.","Payment received. Your booking is awaiting provider confirmation. Do not pay again."),

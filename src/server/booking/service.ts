@@ -153,7 +153,7 @@ export async function paymentSession(id:string,owner:string,revision?:string){
 }
 export function normalizeStatus(raw:any,kind:string){
  const status=String(raw?.booking?.status??raw?.booking?.order?.status??raw?.status??raw?.bookingStatus??"").toUpperCase();
- const payment=String(raw?.booking?.paymentStatus??raw?.paymentStatus??"").toLowerCase();
+ const payment=String(raw?.booking?.paymentStatus??raw?.paymentStatus??"").trim().toLowerCase();
  // Nuitee defines CONFIRMED on a flight booking record as issued, even without ticketData.
  const confirmed=["CONFIRMED","TICKETED"].includes(status);
  return {status:confirmed?"CONFIRMED":["CANCELLED","CANCELLED_WITH_CHARGES","CANCELED"].includes(status)?"CANCELLED":status==="FAILED"||(status==="CREATED"&&payment==="failed")?"BOOKING_FAILED":"BOOKING_PENDING",paymentStatus:payment==="completed"||(kind==="hotels"&&payment==="succeeded")?"CONFIRMED":payment==="failed"?"PAYMENT_FAILED":payment==="not_required"?"NOT_REQUIRED":"VERIFYING",ticketStatus:kind==="flights"&&(status==="TICKETED"||(status==="CONFIRMED"&&(!!raw?.booking?.bookingId||!!(raw?.ticketData??raw?.booking?.ticketData))))?"TICKETED":"NOT_ISSUED"}
@@ -201,6 +201,16 @@ export async function finalize(id:string,owner:string){
   if(!b.prebookId||!b.transactionId||!b.encryptedDetails)throw new AppError("NOT_CONFIGURED",503);
   const d=await unseal<Details>(b.encryptedDetails);
   const r=b.kind==="flights"?data(await provider("/flights/bookings",{prebookId:b.prebookId,clientReference:b.id,customTags:{NASHMI_ID:b.id},payment})):data(await provider("/rates/book",{prebookId:b.prebookId,clientReference:b.id,holder:{firstName:d.contact.firstName,lastName:d.contact.lastName,email:d.contact.email},guests:d.guests.map(g=>({...g,email:d.contact.email})),payment},{bookingHost:true}));
+  // Hotel Book can omit paymentStatus. Check the same reservation before sending
+  // a pending notice. Never retry Book on an ambiguous or unavailable GET.
+  if(b.kind==="hotels"&&typeof r?.bookingId==="string"&&r.bookingId&&normalizeStatus(r,b.kind).paymentStatus==="VERIFYING"){
+   try{
+    const detail=data(await provider("/bookings/"+encodeURIComponent(r.bookingId),undefined,{bookingHost:true}));
+    if(detail?.bookingId===r.bookingId&&(!detail.clientReference||detail.clientReference===id)){
+     Object.assign(r,detail);
+    }
+   }catch{/* Persist Book and let the scheduled reader retry. */}
+  }
   return await applyProviderResult(claimed,r)
  }catch{await db().update(bookings).set({paymentSecret:null}).where(and(eq(bookings.id,id),eq(bookings.status,"BOOKING_PENDING"),eq(bookings.paymentStatus,"VERIFYING")));return publicBooking(await ownedBooking(id,owner))}
 }

@@ -109,7 +109,7 @@ it("keeps the Sandbox quote intact and flags a one-cent discrepancy for review",
  expect(result.details.refundIssuedAt).toBeNull();
 });
 it("requires reported hotel refund, date, matching currency and positive amount",()=>{
- const record={status:"CANCELLED",paymentStatus:"refunded",refundedAt:"2026-12-29T11:00:00Z",amountRefunded:75,currency:"JOD"};
+ const record={status:"CANCELLED",refund_amount:75,paymentStatus:"refunded",refundedAt:"2026-12-29T11:00:00Z",amountRefunded:75,currency:"JOD"};
  const result=(overrides:object)=>cancellationOutcome({...record,...overrides},paid,initialDetails(null),"hotels");
  expect(result({}).paymentStatus).toBe("REFUND_ISSUED");
  for(const bad of [{currency:"USD"},{refundedAt:null},{amountRefunded:0},{paymentStatus:"succeeded"}])expect(result(bad).paymentStatus).not.toBe("REFUND_ISSUED");
@@ -119,5 +119,74 @@ it("does not price missing amounts, percentage rules or ambiguous local times",(
  const rule={amount:20,currency:"JOD",cancelTime:"2025-01-01 10:00:00"};
  for(const rules of [[],[{...rule,type:"percent"}],[{...rule,timezone:"Asia/Amman"}],[{...rule,amount:200}]]){
   expect(hotelRefund(100,"JOD",[{tag:"RFN",rules}])).toBeNull();
+ }
+});
+
+it("never learns an 80 USD entitlement from repeated transfers of 60 USD",()=>{
+ const price={amount:100,currency:"USD"};
+ const original={status:"CANCELLED",refund_amount:80,cancellation_fee:20,currency:"USD"};
+ let state=cancellationOutcome(original,price,initialDetails(null),"hotels");
+ const transfer={status:"CANCELLED",currency:"USD",paymentStatus:"refunded",amountRefunded:60,refundedAt:"2025-01-01T10:00:00Z"};
+ for(let i=0;i<4;i++){
+  state=cancellationOutcome(transfer,price,state.details,"hotels");
+  expect(state.paymentStatus).toBe("REFUND_REVIEW");
+  expect(state.details.final?.refund?.amount).toBe(80);
+  expect(state.details.transferred?.amount).toBe(60);
+  expect(state.details.refundIssuedAt).toBeNull();
+ }
+ expect(cancellationOutcome({...transfer,amountRefunded:80},price,state.details,"hotels").paymentStatus).toBe("REFUND_ISSUED");
+});
+
+it.each([100,80,0])("requires an independent entitlement for %s USD",amount=>{
+ const price={amount:100,currency:"USD"};
+ const base={status:"CANCELLED",currency:"USD"};
+ const due=cancellationOutcome({...base,refund_amount:amount,cancellation_fee:100-amount},price,initialDetails(null),"hotels");
+ const transfer={...base,paymentStatus:"refunded",amountRefunded:amount,refundedAt:"2025-01-01T10:00:00Z"};
+ expect(due.paymentStatus).toBe(amount?"REFUND_PENDING":"NO_REFUND");
+ expect(cancellationOutcome(transfer,price,initialDetails(null),"hotels").paymentStatus).toBe("REFUND_REVIEW");
+ if(amount)expect(cancellationOutcome(transfer,price,due.details,"hotels").paymentStatus).toBe("REFUND_ISSUED");
+ for(const bad of [{currency:"EUR"},{amountRefunded:amount+0.001},{refundedAt:"invalid"}]){
+  const check=cancellationOutcome({...transfer,...bad},price,due.details,"hotels");
+  expect(check.paymentStatus).toBe("REFUND_REVIEW");
+  expect(check.details.final?.refund?.amount).toBe(amount);
+ }
+});
+
+it("rechecks a hotel refund webhook against cumulative GET evidence and deduplicates delivery",async()=>{
+ const {cancellationWebhook}=await import("../src/server/booking/webhook");
+ const token=randomUUID(),event_id=randomUUID(),b=await booking();
+ const base={bookingId:b.id,status:"CANCELLED",currency:"JOD"};
+ const due=cancellationOutcome({...base,refund_amount:80,cancellation_fee:20},paid,initialDetails(null),"hotels");
+ await client.query("UPDATE bookings SET kind='hotels',status='CANCELLED',payment_status='REFUND_PENDING',refund=80,refund_currency='JOD',cancellation_details=$2 WHERE id=$1",[b.id,JSON.stringify(due.details)]);
+ const event={event_id,event_name:"booking.refund",sandbox:true,request:JSON.stringify({bookingId:b.id}),response:JSON.stringify({...base,refund_amount:80})};
+ const send=()=>cancellationWebhook(new Request("https://example.test/api/nuitee-webhook",{method:"POST",headers:{authorization:token},body:JSON.stringify(event)}));
+ const read=async()=> (await client.query<any>("SELECT payment_status,refund,cancellation_details FROM bookings WHERE id=$1",[b.id])).rows[0];
+ mock.provider.mockReset();
+ vi.stubEnv("NUITEE_WEBHOOK_TOKEN",token);
+ try{
+  for(const amountRefunded of [60,60,80]){
+   mock.provider.mockResolvedValueOnce({data:{...base,paymentStatus:"refunded",amountRefunded,refundedAt:"2025-01-01T10:00:00Z"}});
+   if(amountRefunded===60)await expect(send()).rejects.toMatchObject({status:503});
+   else await expect(send()).resolves.toEqual({ok:true});
+   const row=await read();
+   expect(Number(row.refund)).toBe(80);
+   expect(row.cancellation_details.transferred.amount).toBe(amountRefunded);
+   expect(row.payment_status).toBe(amountRefunded===80?"REFUND_ISSUED":"REFUND_REVIEW");
+  }
+  await expect(send()).resolves.toEqual({ok:true});
+  expect(mock.provider).toHaveBeenCalledTimes(3);
+  expect(mock.provider.mock.calls.every(([path,body,options])=>path==="/bookings/"+b.id&&!body&&options.bookingHost&&!options.method)).toBe(true);
+ }finally{vi.unstubAllEnvs()}
+});
+
+it("keeps conflicting hotel fees and unresolved differences under review",()=>{
+ const record={status:"CANCELLED",currency:"JOD",refund_amount:80,cancellation_fee:20};
+ const due=cancellationOutcome(record,paid,initialDetails(null),"hotels");
+ const transfer={...record,paymentStatus:"refunded",amountRefunded:80,refundedAt:"2025-01-01T10:00:00Z"};
+ for(const cancellation_fee of [10,30]){
+  const conflict=cancellationOutcome({...transfer,cancellation_fee},paid,due.details,"hotels");
+  expect(conflict.paymentStatus).toBe("REFUND_REVIEW");
+  expect(conflict.details.final?.penalty?.amount).toBe(20);
+  expect(cancellationOutcome(transfer,paid,conflict.details,"hotels").paymentStatus).toBe("REFUND_REVIEW");
  }
 });

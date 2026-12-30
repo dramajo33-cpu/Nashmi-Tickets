@@ -44,6 +44,8 @@ async function log(b:Row){await db().insert(bookingEvents).values({id:randomUUID
 async function current(id:string){const [b]=await db().select().from(bookings).where(eq(bookings.id,id));return b}
 async function notify(b:Row){try{await notifyCancellation(b)}catch{/* notification cannot reverse financial state */}}
 async function saveOutcome(b:Row,raw:any){
+ const record=raw?.booking??raw;
+ if((record?.bookingId!=null||record?.paymentStatus==="refunded")&&record.bookingId!==b.providerId)throw new AppError("PROVIDER_UNAVAILABLE",502);
  const old=b.cancellationDetails??{...initialDetails(null),confirmedAt:b.status==="CANCELLED"?b.updatedAt.toISOString():null};
  const stored=(b.summary as OfferSummary).financials;
  const result=cancellationOutcome(raw,paid(b),{...old,financials:old.financials??old.quote?.financials??stored},b.kind);
@@ -84,7 +86,7 @@ export async function reconcileCancellation(b:Row,providerEvent=false){
  const [claimed]=await db().update(bookings).set({cancellationCheckAt:lease}).where(and(eq(bookings.id,b.id),eq(bookings.status,b.status),eq(bookings.paymentStatus,b.paymentStatus),or(isNull(bookings.cancellationCheckAt),lte(bookings.cancellationCheckAt,new Date()),expedite))).returning();
  if(!claimed)return current(b.id);
  try{return await saveOutcome(claimed,data(await provider(path(b),undefined,{bookingHost:b.kind==="hotels"})))}catch{
-  const [updated]=await db().update(bookings).set({cancellationDetails:{...(claimed.cancellationDetails??initialDetails(null)),attention:"provider_unverified"},cancellationCheckAt:new Date(Date.now()+300000)}).where(and(eq(bookings.id,b.id),eq(bookings.cancellationCheckAt,lease))).returning();
+  const [updated]=await db().update(bookings).set({cancellationDetails:{...(claimed.cancellationDetails??initialDetails(null)),attention:claimed.cancellationDetails?.attention??"provider_unverified"},cancellationCheckAt:new Date(Date.now()+300000)}).where(and(eq(bookings.id,b.id),eq(bookings.cancellationCheckAt,lease))).returning();
   const c=updated??await current(b.id);await notify(c);return c;
  }
 }

@@ -10,8 +10,8 @@ vi.mock("@/database/db",()=>({db:()=>mock.db}));
 vi.mock("@/config/env",()=>({config:()=>({bookingAllowed:true,sandbox:true})}));
 vi.mock("../src/server/providers/nuitee/client",()=>({provider:mock.provider}));
 vi.mock("../src/server/email/send",()=>({bookingNotification:mock.notify}));
-vi.mock("../src/server/security/session",()=>({hash:(s:string)=>s,unseal:async()=>({contact:{email:"delivered@resend.dev",firstName:"Test",lastName:"User"},language:"en",passengers:[]}),seal:async()=>"sandbox"}));
-import {reconcileDueBookings} from "../src/server/booking/service";
+vi.mock("../src/server/security/session",()=>({hash:(s:string)=>s,unseal:async()=>({contact:{email:"delivered@resend.dev",firstName:"Test",lastName:"User"},language:"en",passengers:[],guests:[]}),seal:async()=>"sandbox"}));
+import {finalize,reconcileDueBookings} from "../src/server/booking/service";
 let client:PGlite;
 beforeAll(async()=>{client=new PGlite();await client.exec(readFileSync("migrations/0001_init.sql","utf8"));await client.exec(readFileSync("migrations/0004_cancellations.sql","utf8"));mock.db=drizzle(client,{schema})},30000);
 afterAll(async()=>client.close());
@@ -63,4 +63,15 @@ it("recovers a hotel booking from the documented list aliases on the booking hos
  await reconcileDueBookings();
  expect(await current(b.id)).toMatchObject({status:"CONFIRMED",paymentStatus:"CONFIRMED",providerId:"hotel"});
  expect(mock.provider.mock.calls.every(x=>x[2]?.bookingHost&&!x[1])).toBe(true);
+});
+
+it("checks hotel payment once after concurrent returns and confirms only the matching booking",async()=>{
+ const b=await row("PAYMENT_PENDING","AWAITING_CUSTOMER",false);
+ await mock.db.update(schema.bookings).set({kind:"hotels",providerId:null,transactionId:"test",prebookId:"pre"}).where(eq(schema.bookings.id,b.id));
+ mock.provider.mockResolvedValueOnce({data:{bookingId:"hotel-two",status:"CONFIRMED"}})
+ .mockResolvedValueOnce({data:{bookingId:"hotel-two",clientReference:b.id,status:"CONFIRMED",paymentStatus:"succeeded"}});
+ await Promise.all([finalize(b.id,b.owner),finalize(b.id,b.owner)]);
+ expect(mock.provider.mock.calls.map(x=>x[0])).toEqual(["/rates/book","/bookings/hotel-two"]);
+ expect(await current(b.id)).toMatchObject({status:"CONFIRMED",paymentStatus:"CONFIRMED",ticketStatus:"NOT_ISSUED"});
+ expect(mock.notify.mock.calls.map(x=>x[2])).toEqual(["confirmation"]);
 });
