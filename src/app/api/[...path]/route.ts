@@ -1,3 +1,4 @@
+import {experienceDiscoveryEnabled,experienceSearch,experienceDetail,experienceOptions,searchExperiences,detailExperience,priceExperience} from "@/server/providers/nuitee/experiences";
 import {hotelInvoice} from "@/server/booking/hotel-invoice";
 import {customerIdentity,signupStart,signupConfirm,loginCustomer,resetStart,resetFinish,changePassword,logoutCustomer,getCustomerProfile,saveCustomerProfile,emailChangeStart,emailChangeVerify,emailChangeConfirm} from "@/server/security/accounts";
 import {withConfirmationEmail,withBookingConfirmationEmail} from "@/server/email/confirmation-status";
@@ -60,12 +61,13 @@ async function dispatch(req:Request,context:{params:Promise<{path:string[]}>}){
   if(path==="account/change-password"&&m==="POST"){if(!customer)throw new AppError("AUTH_REQUIRED",401);const b=parse(z.object({current:password,password}),await input(req));await changePassword(customer,b.current,b.password);return ok({ok:true})}
   if(path==="account/logout"&&m==="POST"){await logoutCustomer();return ok({ok:true})}
   if(path.startsWith("admin/"))return await adminRoute(req,path,owner);
-  if(path==="public-settings"&&m==="GET")return ok(await publicSettings());
+  if(path==="public-settings"&&m==="GET")return ok({...await publicSettings(),adventureDiscovery:experienceDiscoveryEnabled()});
   if(path==="status"&&m==="GET"){const c=config(),s=await publicSettings();return ok({flights:s.flights,hotels:s.hotels,adventures:false,email:!!(c.RESEND_API_KEY&&c.EMAIL_FROM)})}
   if(path==="rates"&&m==="GET"){const r=await exchangeRates();return ok({rates:r.rates,updated:r.updated})}
   if(path==="airports"&&m==="GET"){await limit("airport:"+owner,35,60);const q=parse(z.string().trim().min(2).max(60),new URL(req.url).searchParams.get("q"));return ok({airports:await airports(q)})}
   if(path==="countries"&&m==="GET"){await limit("countries:"+owner,10,60);return ok({countries:await countries()})}
   if(path==="cities"&&m==="GET"){await limit("cities:"+owner,20,60);const country=parse(z.string().regex(/^[A-Z]{2}$/),new URL(req.url).searchParams.get("country"));return ok({cities:await cities(country)})}
+  if(path.startsWith("experiences/")&&m==="POST"){if(!experienceDiscoveryEnabled())throw new AppError("SERVICE_UNAVAILABLE",503);await limit("experiences:"+owner,12,60);if(ip)await limit("experiences-ip:"+ip,30,60);const body=await input(req);if(path==="experiences/search")return ok(await searchExperiences(parse(experienceSearch,body)));if(path==="experiences/detail")return ok(await detailExperience(parse(experienceDetail,body)));if(path==="experiences/options")return ok(await priceExperience(parse(experienceOptions,body)));}
   if(path==="search"&&m==="POST"){await limit("search:"+owner,8,60);const query=parse(searchSchema,await input(req));const {offers,hotelPage}=await search(query,owner);return ok({offers,hotelPage})}
   if(path==="verify"&&m==="POST"){const {offerToken}=parse(z.object({offerToken:z.string().max(20000)}),await input(req));return ok(await verifyOffer(offerToken,owner))}
   if(path==="checkout"&&m==="POST"){await limit("checkout:"+owner,5,300);const body=parse(checkoutSchema,await input(req));if(customer?.mode==="account"&&hash("email:"+body.contact.email.trim().toLowerCase())!==customer.emailHash)throw new AppError("ACCOUNT_EMAIL_REQUIRED",403);const result=await prebook(body,owner);await grantActiveBooking(owner,result.booking.id);return ok(result)}

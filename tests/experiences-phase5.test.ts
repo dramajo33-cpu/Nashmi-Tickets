@@ -1,0 +1,24 @@
+import {beforeEach,describe,expect,it,vi} from "vitest";
+import {experienceDiscoveryEnabled,experienceSearch,experienceOptions,normalizeTour,normalizeAvailability,normalizeOptions,searchExperiences,detailExperience,priceExperience} from "../src/server/providers/nuitee/experiences";
+const m=vi.hoisted(()=>({provider:vi.fn(),config:{sandbox:true,ADVENTURES_ENABLED:"true"}}));
+vi.mock("../src/config/env",()=>({config:()=>m.config}));
+vi.mock("../src/server/providers/nuitee/client",()=>({provider:m.provider}));
+vi.mock("../src/server/admin/settings",()=>({getSettings:async()=>({value:{currencies:["EUR"]}})}));
+const date=new Date(Date.now()+7*86400000).toISOString().slice(0,10);
+const locale={language:"en" as const,currency:"EUR" as const};
+const tour={id:123,title:"Walking tour",description:"Visit the city",pictures:[{url:"https://images.example.com/photo.jpg"}],price:{amount:45,currency:"EUR"}};
+const avail={tourId:123,participantsRange:{min:1,max:4},categories:[{ticketCategory:"adult",name:"Adult",ageRange:{min:18,max:99},independentlyBookable:true},{ticketCategory:"child",name:"Child",ageRange:{min:2,max:17},independentlyBookable:false}],availableDates:[{date}]};
+const query={...locale,id:123,date,participants:{adult:2,child:1}};
+const slot={dateTime:date+"T09:00:00",isAvailable:true,pricing:{totals:{net:101.25,currency:"EUR"}}};
+const slots={tourId:123,date,currency:"EUR",options:[{optionId:321,title:"Morning",slots:[slot,{...slot,isAvailable:false},{...slot,pricing:{totals:{net:5,currency:"USD"}}}]}]};
+beforeEach(()=>{m.provider.mockReset();m.config.sandbox=true;m.config.ADVENTURES_ENABLED="true"});
+describe("Experience discovery safety",()=>{
+ it("is disabled by default and cannot run in production even if explicitly enabled",async()=>{m.config.ADVENTURES_ENABLED="false";expect(experienceDiscoveryEnabled()).toBe(false);await expect(searchExperiences({...locale,text:"Amman",date,offset:0})).rejects.toThrow("SERVICE_UNAVAILABLE");m.config.ADVENTURES_ENABLED="true";m.config.sandbox=false;expect(experienceDiscoveryEnabled()).toBe(false);expect(m.provider).not.toHaveBeenCalled()});
+ it("validates date and participant inputs",()=>{expect(experienceSearch.safeParse({...locale,text:"Amman",date}).success).toBe(true);expect(experienceSearch.safeParse({...locale,text:"Amman",date:"2020-02-31"}).success).toBe(false);expect(experienceOptions.safeParse({...query,participants:{ADULT:1}}).success).toBe(false);expect(experienceOptions.safeParse({...query,participants:{adult:31}}).success).toBe(false)});
+ it("uses documented URL, text/date filters, exact locale and bounded pagination",async()=>{m.provider.mockResolvedValue({data:{tours:[tour]}});const r=await searchExperiences({...locale,text:"Amman & Petra",date,offset:12});expect(r.tours[0].title).toBe(tour.title);expect(r.hasMore).toBe(false);const url=new URL("https://example.test"+m.provider.mock.calls[0][0]);expect(url.pathname).toBe("/experiences/tours");expect(Object.fromEntries(url.searchParams)).toEqual({language:"en",currency:"EUR",textSearch:"Amman & Petra","dateRange[from]":date,"dateRange[to]":date,"pagination[limit]":"12","pagination[offset]":"12"})});
+ it("fails closed on malformed response instead of claiming no results",async()=>{m.provider.mockResolvedValue({data:{}});await expect(searchExperiences({...locale,text:"Amman",date,offset:0})).rejects.toThrow("PROVIDER_UNAVAILABLE")});
+ it("does not display currency mismatches or unsafe picture URLs",()=>{expect(normalizeTour({...tour,price:{amount:45,currency:"USD"}},"EUR").price).toBeUndefined();expect(()=>normalizeTour({...tour,pictures:[{url:"http://unsafe.test"}]},"EUR")).toThrow("PROVIDER_UNAVAILABLE")});
+ it("checks detail and availability identity",async()=>{m.provider.mockResolvedValueOnce({data:tour}).mockResolvedValueOnce({data:avail});const r=await detailExperience({...locale,id:123});expect(r.availability.categories[1].ticketCategory).toBe("child");expect(()=>normalizeAvailability(avail,321)).toThrow("PROVIDER_UNAVAILABLE")});
+ it("rechecks supplier categories, dates and party constraints before price call",async()=>{for(const bad of [{adult:5},{child:2},{senior:1}] as Record<string,number>[]){m.provider.mockReset().mockResolvedValue({data:avail});await expect(priceExperience({...query,participants:bad})).rejects.toThrow("INVALID_INPUT");expect(m.provider).toHaveBeenCalledTimes(1)}});
+ it("prices exact provider slot totals, rejects wrong currency/identity, excludes unavailable slots",async()=>{m.provider.mockResolvedValueOnce({data:avail}).mockResolvedValueOnce({data:slots});const r=await priceExperience(query);expect(m.provider.mock.calls[1]).toEqual(["/experiences/tours/123/booking-options",{...locale,date,participants:query.participants}]);expect(r.options[0].slots).toEqual([{dateTime:slot.dateTime,price:{amount:101.25,currency:"EUR"}}]);expect(()=>normalizeOptions({...slots,tourId:999},query)).toThrow("PROVIDER_UNAVAILABLE")});
+});

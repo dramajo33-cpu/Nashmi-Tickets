@@ -4,7 +4,7 @@ import {currencies,convert,type Money,type Currency} from "@/server/pricing/mone
 import {type Lang,tr} from "@/translations";
 import {api} from "./api";
 import {defaultDestinations,type SiteSettings} from "@/server/admin/settings-schema";
-type PublicSettings=Omit<SiteSettings,"markup">;
+type PublicSettings=Omit<SiteSettings,"markup">&{adventureDiscovery?:boolean};
 const fallback:PublicSettings={flights:true,hotels:true,adventures:false,currencies:[...currencies],defaultCurrency:"JOD",defaultLanguage:"ar",company:"Nashmi Tickets",supportEmail:"",phone:"",address:"",pages:{},destinations:defaultDestinations};
 type Theme="light"|"dark";
 type Pref={theme:Theme;setTheme:(v:Theme)=>void;settings:PublicSettings;lang:Lang;currency:Currency;setLang:(l:Lang)=>void;setCurrency:(c:Currency)=>void;rates:Record<string,number>;format:(m:Money)=>string;display:(m:Money)=>Money;t:(a:string,b:string)=>string};
