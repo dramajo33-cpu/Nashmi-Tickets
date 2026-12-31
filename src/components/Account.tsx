@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useState,type FormEvent} from "react";
 import Link from "next/link";
-import {UserRound,Mail,LockKeyhole,ShieldCheck,ArrowRight,LogOut} from "lucide-react";
+import {UserRound,Mail,LockKeyhole,ShieldCheck,ArrowRight,LogOut,BookOpen} from "lucide-react";
 import {api} from "./api";
 import {usePreferences} from "./Preferences";
 import {errorLabel} from "@/translations";
@@ -50,28 +50,28 @@ export function AccountPage(){
  return <section className="container content-page customer-page"><header className="page-heading booking-status-hero"><ShieldCheck size={28}/><h1>{t("حسابي","My account")}</h1><p>{t("إدارة حسابك والوصول إلى حجوزاتك بأمان.","Manage your account and securely access your trips.")}</p></header>
  {!status?<div className="loading"><div className="spinner"/></div>:status.mode!=="account"?<AccountPanel/>:<section className="login-card customer-account-card"><div className="customer-account-heading"><span className="customer-icon"><UserRound size={24}/></span><div><h2>{t("حسابك الشخصي","Your account")}</h2><p dir="ltr">{status.email}</p><small className="customer-notice">{t("البريد الإلكتروني مؤكد","Email verified")}</small></div></div><Link className="primary" href="/my-bookings">{t("حجوزاتي","My bookings")}</Link>
  <form className="customer-form" onSubmit={saveProfile} key={status.email}>
-  <h3>{t("معلوماتي","My information")}</h3>
+  <section className="customer-section" id="profile"><h3><UserRound size={20}/>{t("معلوماتي","My information")}</h3>
   <p className="customer-notice"><ShieldCheck size={16}/>{t("معلوماتك محفوظة مشفرة ولا يستطيع أحد قراءتها، ولا تظهر إلا لك بعد تسجيل دخولك، ولا تُستعمل إلا لملء بيانات حجزك","Your information is stored encrypted and no one can read it. It is shown only to you after you sign in, and is used only to fill in your booking details.")}</p>
   {textField("firstName",t("الاسم","First name"),{autoComplete:"given-name"})}
   {textField("lastName",t("اسم العائلة","Last name"),{autoComplete:"family-name"})}
   {textField("birthday",t("تاريخ الميلاد","Date of birth"),{type:"date",max:new Date().toISOString().slice(0,10)})}
   {textField("phone",t("رقم الهاتف الدولي","International phone number"),{type:"tel",dir:"ltr",autoComplete:"tel",placeholder:"+962790123456",maxLength:24})}
   <label className="form-field">{t("الجنس","Gender")}<select name="gender" defaultValue={profile.gender??""}><option value="">{t("اختر الجنس","Choose gender")}</option><option value="M">{t("ذكر","Male")}</option><option value="F">{t("أنثى","Female")}</option></select></label>
-  <h3>{t("جواز السفر","Passport")}</h3>
+  </section><section className="customer-section" id="passport"><h3><BookOpen size={20}/>{t("بيانات جواز السفر","Passport details")}</h3>
   {textField("passportNumber",t("رقم جواز السفر","Passport number"),{autoComplete:"off",maxLength:24,pattern:"[A-Za-z0-9]{4,24}"})}
   {textField("passportExpiry",t("تاريخ انتهاء الجواز","Passport expiry date"),{type:"date"})}
   {countryField("nationality",t("الجنسية","Nationality"))}
   {countryField("passportIssueCountry",t("بلد إصدار الجواز","Passport issuing country"))}
-  <button disabled={busy} className="secondary">{t("حفظ معلوماتي","Save my information")}</button>
+  </section><button disabled={busy} className="primary customer-save">{t("حفظ معلوماتي","Save my information")}</button>
  </form>
- <form className="customer-form" onSubmit={emailStep==="code"?verifyEmailChange:startEmailChange}>
-  <h3>{t("تغيير البريد الإلكتروني","Change email")}</h3>
+ <section className="customer-section" id="security"><h3><ShieldCheck size={20}/>{t("الأمان","Security")}</h3><form className="customer-form" id="email-change" onSubmit={emailStep==="code"?verifyEmailChange:startEmailChange}>
+  <h4><Mail size={17}/>{t("تغيير البريد الإلكتروني","Change email")}</h4>
   {emailStep==="start"&&<label className="form-field">{t("البريد الإلكتروني الجديد","New email")}<input type="email" autoComplete="email" required maxLength={254} value={newEmail} onChange={e=>setNewEmail(e.target.value)}/></label>}
   {emailStep==="code"&&<label className="form-field">{t("الرمز المرسل إلى بريدك القديم","Code sent to your old email")}<input inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{6}" maxLength={6} value={emailCode} onChange={e=>setEmailCode(e.target.value)}/></label>}
   {emailStep!=="sent"&&<button disabled={busy} className="secondary">{emailStep==="code"?t("تأكيد الرمز وإرسال رابط للبريد الجديد","Confirm code and send link to new email"):t("إرسال رمز إلى بريدي القديم","Send a code to my old email")}</button>}
  </form>
- <form className="customer-form" onSubmit={change}><h3>{t("تغيير كلمة المرور","Change password")}</h3>{[[t("كلمة المرور الحالية","Current password"),current,setCurrent],[t("كلمة المرور الجديدة","New password"),password,setPassword],[t("تأكيد كلمة المرور الجديدة","Confirm new password"),confirm,setConfirm]].map(([label,value,set],i)=><label className="form-field" key={i}>{label as string}<input type="password" autoComplete={i===0?"current-password":"new-password"} required minLength={i===0?undefined:8} value={value as string} onChange={e=>(set as (v:string)=>void)(e.target.value)}/></label>)}<button disabled={busy} className="secondary">{t("حفظ كلمة المرور","Save password")}</button></form>
+ <form className="customer-form" onSubmit={change}><h4><LockKeyhole size={17}/>{t("تغيير كلمة المرور","Change password")}</h4>{[[t("كلمة المرور الحالية","Current password"),current,setCurrent],[t("كلمة المرور الجديدة","New password"),password,setPassword],[t("تأكيد كلمة المرور الجديدة","Confirm new password"),confirm,setConfirm]].map(([label,value,set],i)=><label className="form-field" key={i}>{label as string}<input type="password" autoComplete={i===0?"current-password":"new-password"} required minLength={i===0?undefined:8} value={value as string} onChange={e=>(set as (v:string)=>void)(e.target.value)}/></label>)}<button disabled={busy} className="secondary">{t("حفظ كلمة المرور","Save password")}</button></form>
  {error&&<p role="alert" className="error">{errorLabel(lang,error)}</p>}{notice&&<p className="customer-notice" role="status">{notice}</p>}
- <button className="secondary" disabled={busy} onClick={logout}><LogOut size={18}/>{t("تسجيل الخروج","Sign out")}</button></section>}
+ <button className="secondary customer-logout" disabled={busy} onClick={logout}><LogOut size={18}/>{t("تسجيل الخروج","Sign out")}</button></section></section>}
  </section>
 }

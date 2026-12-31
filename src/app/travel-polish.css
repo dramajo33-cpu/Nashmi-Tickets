@@ -931,3 +931,40 @@
  .nt-storefront .nav-wrap .jet-brand img{width:24px;height:24px}
  .nt-storefront .nav-wrap .jet-brand>span{font-size:11px}
 }
+
+/* Account icon first in the header, gold, with a security-first dropdown. */
+.nt-storefront .account-menu{position:relative;order:-1;flex-shrink:0}
+.nt-storefront .account-menu .customer-header-link{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;background:linear-gradient(145deg,#ffd94d,#ffca0b);border-color:#ffca0b;color:#171c46;box-shadow:0 6px 18px #ffca0b40}
+.nt-storefront .account-menu .customer-header-link svg{color:#171c46}
+.nt-storefront .account-dropdown{position:absolute;top:calc(100% + 12px);inset-inline-start:0;width:min(320px,calc(100vw - 24px));background:#171c46;border:1px solid #ffffff30;border-radius:20px;box-shadow:0 24px 60px #00000080;padding:10px;z-index:80;display:grid;gap:2px;color:#fff}
+.nt-storefront .account-dropdown-security{display:flex;gap:11px;align-items:flex-start;background:#ffffff0d;border:1px solid #ffca0b40;border-radius:14px;padding:13px;margin-bottom:8px}
+.nt-storefront .account-dropdown-security svg{color:#ffca0b;flex-shrink:0;margin-top:2px}
+.nt-storefront .account-dropdown-security strong{display:block;font-size:15px;line-height:1.5}
+.nt-storefront .account-dropdown-security small{display:block;color:#c6cdea;font-size:12.5px;line-height:1.7;margin-top:3px}
+.nt-storefront .account-dropdown :is(a,button){display:flex;align-items:center;gap:11px;width:100%;text-align:start;padding:12px 13px;border-radius:12px;font-size:15px;font-weight:600;color:#fff;background:none;border:0;cursor:pointer;font:inherit}
+.nt-storefront .account-dropdown :is(a,button) svg{color:#ffca0b;flex-shrink:0}
+.nt-storefront .account-dropdown :is(a,button):hover{background:#ffffff14}
+.nt-storefront .account-dropdown .account-dropdown-logout{color:#ff8a8a;border-top:1px solid #ffffff1f;border-radius:0 0 12px 12px;margin-top:6px;padding-top:14px}
+.nt-storefront .account-dropdown .account-dropdown-logout svg{color:#ff8a8a}
+@media(max-width:760px){.nt-storefront .account-menu .customer-header-link{width:38px;height:38px;min-height:38px}}
+@media(max-width:355px){.nt-storefront .account-menu .customer-header-link{width:32px;height:32px;min-height:32px}}
+
+/* «حسابي» unified with the dark navy / gold checkout identity. */
+.customer-page .customer-account-card{background:#1b2150;border:1px solid #ffffff26;color:#fff;box-shadow:0 24px 60px #00000055}
+.customer-page .customer-account-heading h2{color:#fff}
+.customer-page .customer-account-heading p{color:#c6cdea}
+.customer-page .customer-notice{color:#ffca0b;display:flex;gap:7px;align-items:flex-start;line-height:1.8}
+.customer-page .customer-section{background:#141948;border:1px solid #ffffff26;border-radius:20px;padding:20px;display:grid;gap:15px;scroll-margin-top:110px}
+.customer-page .customer-section>h3{display:flex;align-items:center;gap:9px;font-size:20px;color:#fff;margin:0}
+.customer-page .customer-section>h3 svg,.customer-page .customer-section h4 svg{color:#ffca0b}
+.customer-page .customer-section h4{display:flex;align-items:center;gap:8px;font-size:16px;color:#fff;margin:0}
+.customer-page .customer-form .form-field{color:#e8ecfa}
+.customer-page .customer-form :is(input,select){background:#10143c;border:1px solid #ffffff30;color:#fff;border-radius:13px;min-height:52px;padding:10px 14px}
+.customer-page .customer-form :is(input,select):focus{outline:2px solid #ffca0b;border-color:#ffca0b}
+.customer-page .customer-form select option{color:#171c46}
+.customer-page .customer-form small{color:#c6cdea}
+.customer-page .customer-save{min-height:52px;border-radius:14px;font-size:16px}
+.customer-page .customer-section .secondary,.customer-page .customer-logout{background:#ffffff0d;border:1px solid #ffffff30;color:#fff;border-radius:13px;min-height:50px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.customer-page .customer-logout{color:#ff8a8a}
+.customer-page .customer-auth-links{color:#ffca0b}
+@media(max-width:760px){.customer-page .customer-section{padding:16px;border-radius:17px}}
