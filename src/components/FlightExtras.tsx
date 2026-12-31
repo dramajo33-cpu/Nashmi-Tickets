@@ -1,6 +1,7 @@
 "use client";
 import {useRef,useState} from "react";
-import {Armchair,Luggage,Plus,Minus,CheckCircle2,ArrowLeft,ArrowRight,Plane,UserRound,Check,Ticket,Info} from "lucide-react";
+import {Armchair,Luggage,Plus,Minus,CheckCircle2,ArrowLeft,ArrowRight,Plane,UserRound,Ticket,Info} from "lucide-react";
+import {AircraftSeatMap} from "./AircraftSeatMap";
 import {usePreferences} from "./Preferences";
 import {api} from "./api";
 import {errorLabel} from "@/translations";
@@ -13,6 +14,7 @@ const signature=(a:Selection[])=>a.map(x=>[x.key,x.passengerIndex,x.quantity].jo
 const eligible=(o:Option,type:number)=>o.passengerType==="ALL"||o.passengerType===["ADT","CHD","INF"][type];
 export function FlightExtras({initial,initialDraft,onDraftChange,onBusyChange,onUpdated,onContinue}:{initial:ExtrasPayload;initialDraft?:Selection[];onDraftChange?:(s:Selection[])=>void;onBusyChange?:(busy:boolean)=>void;onUpdated:(p:ExtrasPayload)=>void;onContinue:(b:BookingView)=>void}){
  const {t,format,lang}=usePreferences(),[current,setCurrent]=useState(initial),[draft,setDraft]=useState(initialDraft??initial.extras.selected),[error,setError]=useState(""),[busy,setBusy]=useState(false),[blocked,setBlocked]=useState(false);
+ const [activeSegments,setActiveSegments]=useState<Record<number,string>>({});
  const lock=useRef(false),state=current.extras,dirty=signature(draft)!==signature(state.selected),expired=!!state.expiresAt&&Date.now()>=state.expiresAt,disabled=busy||blocked||expired;
  const qty=(key:string,index:number)=>draft.find(x=>x.key===key&&x.passengerIndex===index)?.quantity??0;
  function saveDraft(next:Selection[]){setDraft(next);onDraftChange?.(next)}
@@ -38,13 +40,16 @@ export function FlightExtras({initial,initialDraft,onDraftChange,onBusyChange,on
   <div className="addons-intro"><Info size={19}/><p>{t("اختياراتك اختيارية. اختر المقعد والأمتعة حسب كل مسافر ومقطع رحلة، أو تابع دون إضافات.","Extras are optional. Choose seats and bags for each traveller and flight segment, or continue without extras.")}</p></div>
   {seats.length>0&&<section className="addons-panel" aria-label={t("اختيار المقاعد","Seat selection")}>
    <header className="addons-section-heading"><span className="addons-icon"><Armchair size={23}/></span><div><h3>{t("اختيار المقاعد","Seat selection")}</h3><small>{t("اختر مقعدًا واحدًا لكل مسافر في كل مقطع","One seat per traveller per flight segment")}</small></div><span className="addons-count">{count("seat")}</span></header>
-   {state.passengerTypes.map((type,i)=>{const options=seats.filter(o=>eligible(o,type)),keys=[...new Set(options.map(o=>o.segmentKey))];if(!keys.length)return null;return <div className="addons-traveller" key={i}><h4><UserRound size={17}/>{traveller(type,i)}</h4>{keys.map((key,j)=>{
-    const segmentSeats=options.filter(o=>o.segmentKey===key).sort((a,b)=>(a.seatNumber??a.name).localeCompare(b.seatNumber??b.name,undefined,{numeric:true}));
-    const selection=segmentSeats.find(o=>qty(o.key,i)>0);
-    return <details className="seat-segment" key={key??j} open={i===0&&j===0||undefined}><summary><span><Plane size={17}/><bdi>{route(key)??t("مقطع الرحلة","Flight segment")+" "+(j+1)}</bdi></span><span className="seat-summary-value">{selection?<><Check size={15}/>{selection.seatNumber}</>:t("اختر مقعدًا","Choose seat")}</span></summary>
-     <div className="seat-list" dir="ltr" role="group" aria-label={t("المقاعد المتاحة","Available seats")}>{segmentSeats.map(o=>{const active=qty(o.key,i)>0;return <button type="button" className={"seat-choice"+(active?" chosen":"")} key={o.key} aria-pressed={active} aria-label={(o.seatNumber??o.name)+" · "+format(o.price)} title={o.name} disabled={disabled||occupied(o,i)} onClick={()=>chooseSeat(o,i)}><Armchair size={17}/><b>{o.seatNumber}</b><small>{format(o.price)}</small></button>})}</div>
-     {selection&&<div className="seat-selected"><span><CheckCircle2 size={16}/> <bdi>{selection.name}</bdi></span><button type="button" disabled={disabled} onClick={()=>chooseSeat(selection,i)}>{t("إزالة","Remove")}</button></div>}
-    </details>
+   {state.passengerTypes.map((type,i)=>{const options=seats.filter(o=>eligible(o,type)),keys=[...new Set(options.map(o=>o.segmentKey).filter((key):key is string=>!!key))];if(!keys.length)return null;
+    const activeKey=keys.includes(activeSegments[i])?activeSegments[i]:keys[0];
+    return <div className="addons-traveller seat-traveller" key={i}><h4><UserRound size={17}/>{traveller(type,i)}</h4>
+    <div className="seat-route-tabs" role="group" aria-label={t("مقطع الرحلة","Flight segment")}>{keys.map((key,j)=><button type="button" key={key} aria-pressed={activeKey===key} onClick={()=>setActiveSegments(old=>({...old,[i]:key}))}><Plane size={15}/><bdi>{route(key)??t("مقطع الرحلة","Flight segment")+" "+(j+1)}</bdi></button>)}</div>
+    {keys.map(key=>{
+    const segmentSeats=options.filter(o=>o.segmentKey===key),selection=segmentSeats.find(o=>qty(o.key,i)>0);
+    return <div className="seat-segment" key={key} hidden={activeKey!==key}>
+     <AircraftSeatMap options={segmentSeats} allSeats={seats.filter(o=>o.segmentKey===key)} selected={selection} occupied={o=>occupied(o,i)} disabled={disabled} onSelect={o=>chooseSeat(o,i)}/>
+     {selection&&<div className="seat-selected"><span><CheckCircle2 size={16}/> <bdi>{selection.seatNumber} · {format(selection.price)}</bdi></span><button type="button" disabled={disabled} onClick={()=>chooseSeat(selection,i)}>{t("إزالة","Remove")}</button></div>}
+    </div>
    })}</div>})}
   </section>}
   {bags.length>0&&<section className="addons-panel" aria-label={t("الأمتعة الإضافية","Additional baggage")}>
