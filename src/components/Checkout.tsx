@@ -13,7 +13,7 @@ import type {Selection} from "@/server/booking/ancillaries";
 import type {Money} from "@/server/pricing/money";
 declare global{interface Window{LiteAPIPayment?:new(config:Record<string,unknown>)=>{handlePayment:()=>unknown}}}
 import type {CancellationDetails} from "@/server/booking/cancellation-model";
-export type BookingView={id:string;kind:string;status:string;paymentStatus:string;ticketStatus:string;reference:string|null;price:Money;summary:OfferSummary;refund:Money|null;cancellation?:CancellationDetails|null;expiresAt?:string;createdAt?:string;paymentRevision?:string};
+export type BookingView={id:string;kind:string;status:string;paymentStatus:string;ticketStatus:string;reference:string|null;price:Money;summary:OfferSummary;refund:Money|null;cancellation?:CancellationDetails|null;expiresAt?:string;createdAt?:string;paymentRevision?:string;confirmationEmailSent?:boolean};
 let sdkPromise:Promise<void>|undefined;
 function loadSDK(){if(window.LiteAPIPayment)return Promise.resolve();return sdkPromise??=new Promise<void>((resolve,reject)=>{const s=document.createElement("script");s.src="https://payment-wrapper.liteapi.travel/dist/liteAPIPayment.js?v=a1";s.onload=()=>resolve();s.onerror=()=>{sdkPromise=undefined;reject(new Error("PAYMENT_UNAVAILABLE"))};document.head.appendChild(s)})}
 export function PaymentForm({booking,onBegin,disabled,onBusyChange}:{booking:BookingView;onBegin?:()=>void;disabled?:boolean;onBusyChange?:(b:boolean)=>void}){const {t,lang,currency}=usePreferences();const [error,setError]=useState(""),[busy,setBusy]=useState(false),[started,setStarted]=useState(false);const lock=useRef(false),targetId="payment-"+useId().replace(/[^a-zA-Z0-9_-]/g,"");
