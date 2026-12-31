@@ -1,4 +1,4 @@
-import {customerIdentity,signupStart,signupConfirm,loginCustomer,resetStart,resetFinish,changePassword,logoutCustomer} from "@/server/security/accounts";
+import {customerIdentity,signupStart,signupConfirm,loginCustomer,resetStart,resetFinish,changePassword,logoutCustomer,getCustomerProfile,saveCustomerProfile,emailChangeStart,emailChangeVerify,emailChangeConfirm} from "@/server/security/accounts";
 import {withConfirmationEmail,withBookingConfirmationEmail} from "@/server/email/confirmation-status";
 import {cancellationWebhook} from "@/server/booking/webhook";
 import {z} from "zod";
@@ -42,7 +42,14 @@ async function dispatch(req:Request,context:{params:Promise<{path:string[]}>}){
   }
   const email=z.string().trim().max(254).email().transform(s=>s.toLowerCase()),password=z.string().min(1).max(512),language=z.enum(["ar","en"]),code=z.string().regex(/^\d{6}$/);
   if(m==="POST"&&(path.startsWith("account/")||path==="otp"||path==="otp-verify")){await limit("customer-auth-owner:"+owner,12,300);if(ip)await limit("customer-auth-ip:"+ip,30,300)}
-  if(path==="account/status"&&m==="GET")return ok({mode:customer?.mode??"guest",email:customer?.email});
+  const optText=(max:number)=>z.string().trim().max(max).optional().transform(v=>v||undefined);
+  const dateText=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v=>{const d=new Date(v+"T00:00:00Z");return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===v}).optional();
+  const profileSchema=z.object({firstName:optText(80),lastName:optText(80),birthday:dateText,phone:z.string().trim().regex(/^\+[\d\s()-]{7,20}$/).optional().or(z.literal("").transform(()=>undefined)),gender:z.enum(["M","F"]).optional().or(z.literal("").transform(()=>undefined)),passportNumber:z.string().trim().regex(/^[A-Za-z0-9]{4,24}$/).optional().or(z.literal("").transform(()=>undefined)),passportExpiry:dateText,nationality:z.string().regex(/^[A-Z]{2}$/).optional().or(z.literal("").transform(()=>undefined)),passportIssueCountry:z.string().regex(/^[A-Z]{2}$/).optional().or(z.literal("").transform(()=>undefined))}).strict();
+  if(path==="account/status"&&m==="GET")return ok({mode:customer?.mode??"guest",email:customer?.email,...(customer?.mode==="account"?{profile:await getCustomerProfile(customer)}:{})});
+  if(path==="account/profile"&&m==="POST"){if(customer?.mode!=="account")throw new AppError("AUTH_REQUIRED",401);await saveCustomerProfile(customer,parse(profileSchema,await input(req)));return ok({ok:true})}
+  if(path==="account/email-change-start"&&m==="POST"){if(customer?.mode!=="account")throw new AppError("AUTH_REQUIRED",401);const b=parse(z.object({email,language}),await input(req));await emailChangeStart(customer,b.email,b.language);return ok({ok:true})}
+  if(path==="account/email-change-verify"&&m==="POST"){if(customer?.mode!=="account")throw new AppError("AUTH_REQUIRED",401);const b=parse(z.object({code,language}),await input(req));await emailChangeVerify(customer,b.code,b.language);return ok({ok:true})}
+  if(path==="account/email-change-confirm"&&m==="POST"){const b=parse(z.object({token:z.string().regex(/^[a-f0-9]{64}$/)}),await input(req));await emailChangeConfirm(b.token);return ok({ok:true})}
   if(path==="account/signup-start"&&m==="POST"){const b=parse(z.object({email,password,language}),await input(req));await signupStart(b.email,b.password,b.language);return ok({ok:true})}
   if(path==="account/signup-confirm"&&m==="POST"){const b=parse(z.object({token:z.string().regex(/^[a-f0-9]{64}$/)}),await input(req));await signupConfirm(b.token);return ok({ok:true})}
   if(path==="account/login"&&m==="POST"){const b=parse(z.object({email,password}),await input(req));await loginCustomer(b.email,b.password);return ok({ok:true})}

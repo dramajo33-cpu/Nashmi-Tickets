@@ -1,8 +1,8 @@
-import {randomBytes,randomUUID} from "node:crypto";
+import {randomBytes,randomInt,randomUUID} from "node:crypto";
 import {cookies} from "next/headers";
 import {and,eq,gt,lt,sql} from "drizzle-orm";
 import {db} from "@/database/db";
-import {customerAccounts as accounts,customerAuthSessions as sessions,customerSignupChallenges as challenges,customerAuthEvents as events} from "@/database/schema";
+import {customerAccounts as accounts,customerAuthSessions as sessions,customerSignupChallenges as challenges,customerAuthEvents as events,bookings} from "@/database/schema";
 import {hash,seal,unseal,customerCookieOptions,rotateCustomerOwner} from "./session";
 import {makePasswordHash,verifyPassword,validatePassword} from "./password";
 import {sendEmail} from "../email/send";
@@ -12,7 +12,7 @@ import {config} from "@/config/env";
 type Language="ar"|"en";
 type Account=typeof accounts.$inferSelect;
 export type CustomerIdentity={emailHash:string;accountId:string|null;mode:"account"|"otp";email?:string};
-const cookie="nt_customer_v2",tokenHash=(t:string)=>hash("customer-session:"+t),emailHash=(e:string)=>hash("email:"+e.trim().toLowerCase()),resetHash=(t:string)=>hash("customer-reset:"+t),signupHash=(t:string)=>hash("customer-signup:"+t);
+const cookie="nt_customer_v2",tokenHash=(t:string)=>hash("customer-session:"+t),emailHash=(e:string)=>hash("email:"+e.trim().toLowerCase()),resetHash=(t:string)=>hash("customer-reset:"+t),signupHash=(t:string)=>hash("customer-signup:"+t),emailChangeHash=(t:string)=>hash("customer-email-change:"+t),emailChangeCodeHash=(id:string,c:string)=>hash("customer-email-change-code:"+id+":"+c);
 const tokenPattern=/^[a-f0-9]{64}$/;
 async function audit(event:string,emailHash?:string){try{await db().insert(events).values({id:randomUUID(),emailHash,event})}catch{/* logging must not expose credentials or fail an authenticated response */}}
 async function findAccount(h:string){return (await db().select().from(accounts).where(eq(accounts.emailHash,h)).limit(1))[0]}
@@ -81,4 +81,44 @@ export async function changePassword(identity:CustomerIdentity,current:string,pa
  const [changed]=await db().update(accounts).set({passwordHash:await makePasswordHash(password),authVersion:sql`${accounts.authVersion}+1`,resetTokenHash:null,resetExpiresAt:null,updatedAt:new Date()}).where(and(eq(accounts.id,a.id),eq(accounts.authVersion,a.authVersion))).returning();
  if(!changed)throw new AppError("INVALID_CREDENTIALS",401);
  await db().delete(sessions).where(eq(sessions.emailHash,a.emailHash));await audit("password_changed",a.emailHash);await logoutCustomer()
+}
+
+export type CustomerProfile={firstName?:string;lastName?:string;birthday?:string;phone?:string;gender?:"M"|"F";passportNumber?:string;passportExpiry?:string;nationality?:string;passportIssueCountry?:string};
+async function ownAccount(identity:CustomerIdentity){if(identity.mode!=="account"||!identity.accountId)throw new AppError("AUTH_REQUIRED",401);const a=await findAccount(identity.emailHash);if(!a||a.id!==identity.accountId)throw new AppError("AUTH_REQUIRED",401);return a}
+export async function getCustomerProfile(identity:CustomerIdentity):Promise<CustomerProfile>{const a=await ownAccount(identity);if(!a.encryptedProfile)return {};try{return await unseal<CustomerProfile>(a.encryptedProfile)}catch{return {}}}
+export async function saveCustomerProfile(identity:CustomerIdentity,profile:CustomerProfile){const a=await ownAccount(identity);const clean=Object.fromEntries(Object.entries(profile).filter(([,v])=>typeof v==="string"&&v.trim()!=="").map(([k,v])=>[k,(v as string).trim()]));await db().update(accounts).set({encryptedProfile:Object.keys(clean).length?await seal(clean):null,updatedAt:new Date()}).where(eq(accounts.id,a.id));await audit("profile_saved",a.emailHash)}
+export async function emailChangeStart(identity:CustomerIdentity,newEmail:string,lang:Language){
+ const a=await ownAccount(identity),email=newEmail.trim().toLowerCase(),h=emailHash(email);
+ if(h===a.emailHash)throw new AppError("INVALID_INPUT");await limit("email-change:"+a.id,4,3600);
+ if(await findAccount(h))throw new AppError("EMAIL_TAKEN",409);
+ const code=String(randomInt(0,1000000)).padStart(6,"0");
+ await db().update(accounts).set({pendingEmailEncrypted:await seal(email),emailChangeCodeHash:emailChangeCodeHash(a.id,code),emailChangeTokenHash:null,emailChangeExpiresAt:new Date(Date.now()+600000),updatedAt:new Date()}).where(eq(accounts.id,a.id));
+ const old=await unseal<string>(a.encryptedEmail);
+ try{await sendEmail(old,lang==="ar"?"رمز تغيير بريد Nashmi Tickets":"Your Nashmi Tickets email change code",lang==="ar"?"رمز تغيير بريدك صالح لمدة 10 دقائق:\n"+code+"\nإذا لم تطلب تغيير البريد فتجاهل هذه الرسالة.":"Your email change code expires in 10 minutes:\n"+code+"\nIf you did not request this, ignore this email.","email-change-code/"+a.id+"/"+Date.now())}catch{await audit("email_change_code_failed",a.emailHash);throw new AppError("EMAIL_UNAVAILABLE",503)}
+}
+export async function emailChangeVerify(identity:CustomerIdentity,code:string,lang:Language){
+ const a=await ownAccount(identity);await limit("email-change-verify:"+a.id,10,600);
+ if(!a.pendingEmailEncrypted||!a.emailChangeCodeHash||!a.emailChangeExpiresAt||a.emailChangeExpiresAt<=new Date()||a.emailChangeCodeHash!==emailChangeCodeHash(a.id,code))throw new AppError("INVALID_CODE",403);
+ const email=await unseal<string>(a.pendingEmailEncrypted);
+ if(await findAccount(emailHash(email)))throw new AppError("EMAIL_TAKEN",409);
+ const token=randomBytes(32).toString("hex");
+ await db().update(accounts).set({emailChangeCodeHash:null,emailChangeTokenHash:emailChangeHash(token),emailChangeExpiresAt:new Date(Date.now()+600000),updatedAt:new Date()}).where(eq(accounts.id,a.id));
+ const url=new URL("/login",config().APP_URL);url.hash="email-confirm="+token;
+ try{await sendEmail(email,lang==="ar"?"تأكيد بريدك الجديد في Nashmi Tickets":"Confirm your new Nashmi Tickets email",lang==="ar"?"رابط تأكيد بريدك الجديد صالح لمدة 10 دقائق ويستخدم مرة واحدة:\n"+url.href:"This single-use link to confirm your new email expires in 10 minutes:\n"+url.href,"email-change-link/"+a.id+"/"+Date.now())}catch{await audit("email_change_link_failed",a.emailHash);throw new AppError("EMAIL_UNAVAILABLE",503)}
+}
+export async function emailChangeConfirm(token:string){
+ if(!tokenPattern.test(token))throw new AppError("INVALID_EMAIL_CHANGE",403);
+ const digest=emailChangeHash(token),[found]=await db().select().from(accounts).where(and(eq(accounts.emailChangeTokenHash,digest),gt(accounts.emailChangeExpiresAt,new Date()))).limit(1);
+ if(!found||!found.pendingEmailEncrypted)throw new AppError("INVALID_EMAIL_CHANGE",403);
+ const email=await unseal<string>(found.pendingEmailEncrypted),h=emailHash(email),existing=await findAccount(h);
+ if(existing&&existing.id!==found.id)throw new AppError("EMAIL_TAKEN",409);
+ const changed=await db().transaction(async tx=>{
+  const [a]=await tx.update(accounts).set({emailHash:h,encryptedEmail:found.pendingEmailEncrypted!,authVersion:sql`${accounts.authVersion}+1`,pendingEmailEncrypted:null,emailChangeCodeHash:null,emailChangeTokenHash:null,emailChangeExpiresAt:null,resetTokenHash:null,resetExpiresAt:null,updatedAt:new Date()}).where(and(eq(accounts.id,found.id),eq(accounts.emailChangeTokenHash,digest),gt(accounts.emailChangeExpiresAt,new Date()))).returning();
+  if(!a)return null;
+  await tx.update(bookings).set({emailHash:h}).where(eq(bookings.emailHash,found.emailHash));
+  await tx.delete(sessions).where(eq(sessions.emailHash,found.emailHash));
+  return a;
+ });
+ if(!changed)throw new AppError("INVALID_EMAIL_CHANGE",403);
+ await audit("email_changed",h);await setCustomerSession(h,changed);
 }
