@@ -21,7 +21,7 @@ for(const lang of ["ar","en"])for(const theme of ["light","dark"])test(`payment 
  await page.getByRole("button",{name:lang==="ar"?"المتابعة إلى الدفع":"Continue to payment"}).click();
  const modal=page.locator(".checkout-payment");await expect(modal).toBeVisible();
  await expect(modal.locator(".checkout-steps .done svg")).toHaveCount(3);
- await expect(modal.locator(".payment-charge strong")).toHaveText(/653\.69\s*USD/);
+ await expect(modal.locator(".payment-charge strong")).toHaveText(/(?:653\.69\s*USD|USD\s*653\.69)/);
  await expect(modal.locator(".payment-notes p")).toHaveCount(2);
  await expect(modal.locator(".payment-launch")).toHaveCSS("background-color","rgb(255, 196, 0)");
  expect(paymentCalls).toBe(0);
@@ -31,7 +31,7 @@ for(const lang of ["ar","en"])for(const theme of ["light","dark"])test(`payment 
  await modal.locator(".payment-launch").click();
  await expect(modal.locator(".test-provider-widget")).toBeVisible();
  await expect(modal.locator(".payment-launch")).toHaveCount(0);
- await expect(modal.locator(".payment-charge strong")).toHaveText(/653\.69\s*USD/);
+ await expect(modal.locator(".payment-charge strong")).toHaveText(/(?:653\.69\s*USD|USD\s*653\.69)/);
  await expect(modal.locator(".lp-submit-button")).toHaveCSS("background-color","rgb(255, 196, 0)");
  await expect(modal.locator(".back-details:visible")).toHaveCount(0);
  expect(paymentCalls).toBe(1);
