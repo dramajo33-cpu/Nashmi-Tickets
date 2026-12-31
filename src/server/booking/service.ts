@@ -1,3 +1,5 @@
+import {hotelOccupancies} from "@/shared/hotel";
+import {hotelDetails,hotelRoomRates,hotelHeadline} from "../providers/nuitee/hotel-model";
 import {inspectPayment,validPublishableKey,intentId,type PaymentCheck} from "./payment-verification";
 import {flightChanges,type StoredBookingSummary} from "./provider-update-model";
 import {verifiedTransfer} from "./cancellation-model";
@@ -47,7 +49,12 @@ export async function listBookings(owner:string,emailHash?:string){
 export function requiresPassport(requirements:any){return !["optional","not_required","none"].includes(String(requirements?.document??"").toLowerCase())}
 export async function verifyOffer(token:string,owner:string){
  const o=await readOffer(token,owner);await ensureEnabled(o.summary.kind);
- if(o.summary.kind==="hotels")return {summary:o.summary,verified:false}; // hotel prebook is the price validation endpoint.
+ if(o.summary.kind==="hotels"){
+  // Static content is optional display enrichment, not price verification.
+  let extra:Partial<OfferSummary>|null=null;
+  if(o.summary.hotelId)try{const r=await provider("/data/hotel?"+new URLSearchParams({hotelId:o.summary.hotelId}));extra=hotelDetails(r.data,o.summary)}catch{/* property content may be unavailable */}
+  return {summary:{...o.summary,...extra},verified:false};
+ }
  const r=data(await provider("/flights/verify",{offerId:o.providerOfferId}));
  const price=flightPrice(r?.journey);
  const summary:OfferSummary={...o.summary,price,passportRequired:requiresPassport(r?.journey?.bookingRequirements),baggage:normalizeBaggage(r?.journey?.baggage?.included)??o.summary.baggage,segments:Array.isArray(r?.journey?.segments)&&r.journey.segments.length?r.journey.segments.map(segment):o.summary.segments,refundable:typeof r?.journey?.terms?.refundable==="boolean"?r.journey.terms.refundable:o.summary.refundable};
@@ -58,7 +65,7 @@ export async function verifyOffer(token:string,owner:string){
 function validParty(o:StoredOffer,input:CheckoutInput){
  const s=o.input;
  if(s.kind==="flights"){const counts=[s.adults,s.children,s.infants];if(counts.some((n,i)=>input.passengers.filter(p=>p.passengerType===i).length!==n))throw new AppError("INVALID_INPUT");if(input.passengers.some(p=>p.documentExpiry!==undefined&&p.documentExpiry<s.date))throw new AppError("INVALID_INPUT")}
- else if(s.kind==="hotels"){if(input.guests.length!==s.adults+s.childrenAges.length||input.guests.some(g=>g.occupancyNumber>s.rooms))throw new AppError("INVALID_INPUT");for(let room=1;room<=s.rooms;room++){const expected=Math.floor(s.adults/s.rooms)+(room-1<s.adults%s.rooms?1:0)+(room===1?s.childrenAges.length:0);if(input.guests.filter(g=>g.occupancyNumber===room).length!==expected)throw new AppError("INVALID_INPUT")}}
+ else if(s.kind==="hotels"){if(input.guests.length!==s.adults+s.childrenAges.length||input.guests.some(g=>g.occupancyNumber>s.rooms))throw new AppError("INVALID_INPUT");for(let room=1;room<=s.rooms;room++){const occupancy=hotelOccupancies(s)[room-1],expected=occupancy.adults+occupancy.children.length;if(input.guests.filter(g=>g.occupancyNumber===room).length!==expected)throw new AppError("INVALID_INPUT")}}
 }
 export async function prebook(input:CheckoutInput,owner:string){
  const o=await readOffer(input.offerToken,owner);await ensureEnabled(o.summary.kind);validParty(o,input);
@@ -100,14 +107,17 @@ export async function prebook(input:CheckoutInput,owner:string){
   if(!r?.prebookId||!r.transactionId||!r.secretKey)throw new AppError("PAYMENT_UNAVAILABLE",409);
   const price=money(r.sellingPriceToUser??r.price,r.currency);
   const rates=o.summary.kind==="hotels"?(r.roomTypes??[]).flatMap((room:any)=>room.rates??[]):[];
+  if(o.summary.kind==="hotels"&&((r.hotelId&&r.hotelId!==o.summary.hotelId)||(Array.isArray(r.paymentTypes)&&r.paymentTypes.length&&!r.paymentTypes.includes("NUITEE_PAY"))))throw new AppError("OFFER_UNAVAILABLE",409);
+  const updatedRooms=o.input.kind==="hotels"&&rates.length?hotelRoomRates(rates,o.input):null;
+  if(o.input.kind==="hotels"&&rates.length&&!updatedRooms)throw new AppError("OFFER_UNAVAILABLE",409);
   const p=rates.length?policy(rates):o.summary.policy;
-  const summary:OfferSummary={...o.summary,price,policy:p,fees:rates.length?hotelFees(rates):o.summary.fees,refundable:p?.length?p.every(x=>x.tag==="RFN"):o.summary.refundable,commission:typeof r.commission==="number"?{amount:r.commission,currency:price.currency}:o.summary.commission};
+  const summary:OfferSummary={...o.summary,...(updatedRooms?{...hotelHeadline(updatedRooms),hotelRoomRates:updatedRooms}:{}),price,policy:p,fees:rates.length?hotelFees(rates):o.summary.fees,refundable:p?.length?p.every(x=>x.tag==="RFN")?true:p.some(x=>x.tag==="NRFN")?false:null:o.summary.refundable,commission:typeof r.commission==="number"?{amount:r.commission,currency:price.currency}:o.summary.commission};
   const expiry=Date.parse(r.reservationExpiresAt??r.expiration??"");
   const flight=o.summary.kind==="flights";
   const catalogExpiry=Date.parse(r.servicesAttachable?.expiresAt??"");
   const ancillaries:ExtraState|undefined=flight?{options:readCatalog(r.servicesAttachable,price.currency,randomUUID),passengerTypes:[...input.passengers].sort((a,b)=>a.passengerType-b.passengerType).map(p=>p.passengerType),selected:[],version:extrasVersion,expiresAt:Number.isFinite(catalogExpiry)?catalogExpiry:undefined}:undefined;
   const b=await patch(id,{encryptedDetails:await seal({contact:input.contact,guests:input.guests,passengers:input.passengers.map(({firstName,lastName})=>({firstName,lastName})),language:input.language,inputHash,ancillaries,paymentPublishableKey:validPublishableKey(r.publishableKey,config().sandbox)?r.publishableKey:undefined} satisfies Details),prebookId:r.prebookId,transactionId:r.transactionId,paymentSecret:await seal(r.secretKey),price:String(price.amount),currency:price.currency,summary,status:flight?"EXTRAS_PENDING":"PAYMENT_PENDING",paymentStatus:flight?"NONE":"READY",expiresAt:new Date(Number.isFinite(expiry)?Math.min(expiry,Date.now()+9*60000):Date.now()+9*60000)});
-  return {...(flight?await extrasView(b):paymentView(b)),changed:!sameMoney(price,o.summary.price)||r.cancellationChanged===true||r.boardChanged===true};
+  return {...(flight?await extrasView(b):paymentView(b)),changed:!sameMoney(price,o.summary.price)||r.cancellationChanged===true||r.boardChanged===true||o.summary.kind==="hotels"&&JSON.stringify([summary.policy,summary.fees,summary.subtitle,summary.board])!==JSON.stringify([o.summary.policy,o.summary.fees,o.summary.subtitle,o.summary.board])};
  }catch(e){const [current]=await db().select().from(bookings).where(eq(bookings.id,id));if(current?.status==="PREBOOKING")await patch(id,{status:"PREBOOK_FAILED",encryptedDetails:null});throw e}
 }
 function paymentView(row:Row){if(!row.expiresAt||row.expiresAt.getTime()<Date.now())throw new AppError("OFFER_UNAVAILABLE",409);return {booking:publicBooking(row),paymentReady:true}}

@@ -44,7 +44,7 @@ export function hotelChanges(summary:StoredBookingSummary,record:any){
  if(!title||!date||!endDate||date>=endDate)return null;
  const moved=hotelId&&summary.hotelId?hotelId!==summary.hotelId:title!==summary.title;
  // Do not retain misleading photos, address, rating or room description after relocation.
- return {title,date,endDate,...(hotelId?{hotelId}:moved?{hotelId:undefined}:{}),...(moved?{image:undefined,hotelImages:undefined,hotelAddress:undefined,hotelAmenities:undefined,hotelCity:undefined,stars:undefined,rating:undefined,subtitle:"",board:undefined}: {})};
+ return {title,date,endDate,...(hotelId?{hotelId}:moved?{hotelId:undefined}:{}),...(moved?{image:undefined,hotelImages:undefined,hotelAddress:undefined,hotelAmenities:undefined,hotelContent:undefined,hotelRoomRates:undefined,hotelReviewCount:undefined,hotelCity:undefined,stars:undefined,rating:undefined,subtitle:"",board:undefined}: {})};
 }
 function amount(v:unknown,currency:unknown,expected:string):Money|undefined{
  if(currency!==expected||typeof v!=="number"||!Number.isFinite(v)||v<0||!Number.isSafeInteger(minor(v,expected))||round(v,expected)!==v)return undefined;

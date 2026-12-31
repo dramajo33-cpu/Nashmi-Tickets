@@ -43,7 +43,7 @@ export async function provider(path:string,body?:unknown,options:{bookingHost?:b
   rejectFlight(path,r.status,reason);
  }
  if(!r.ok){console.warn("provider_error",r.status,bookingWrite?"booking_submit":path.split("/").slice(0,3).join("/"));throw new AppError(r.status===403||r.status===401?"SERVICE_UNAVAILABLE":r.status===429?"RATE_LIMIT":r.status===400||r.status===404||r.status===409?"OFFER_UNAVAILABLE":"PROVIDER_UNAVAILABLE",r.status===429?429:r.status>=500?502:409)}
- const j=await r.json();if(j.error&&flightCheckout)rejectFlight(path,r.status,j);if(j.error)throw new AppError("OFFER_UNAVAILABLE",409);
+ const j=await r.json();if(path==="/hotels/rates"&&String(j.error?.code)==="2001")return {data:[]};if(j.error&&flightCheckout)rejectFlight(path,r.status,j);if(j.error)throw new AppError("OFFER_UNAVAILABLE",409);
  return j;
 }
 

@@ -1,3 +1,4 @@
+import {hotelInvoice} from "@/server/booking/hotel-invoice";
 import {customerIdentity,signupStart,signupConfirm,loginCustomer,resetStart,resetFinish,changePassword,logoutCustomer,getCustomerProfile,saveCustomerProfile,emailChangeStart,emailChangeVerify,emailChangeConfirm} from "@/server/security/accounts";
 import {withConfirmationEmail,withBookingConfirmationEmail} from "@/server/email/confirmation-status";
 import {privateCheckin} from "@/server/booking/provider-updates";
@@ -65,7 +66,7 @@ async function dispatch(req:Request,context:{params:Promise<{path:string[]}>}){
   if(path==="airports"&&m==="GET"){await limit("airport:"+owner,35,60);const q=parse(z.string().trim().min(2).max(60),new URL(req.url).searchParams.get("q"));return ok({airports:await airports(q)})}
   if(path==="countries"&&m==="GET"){await limit("countries:"+owner,10,60);return ok({countries:await countries()})}
   if(path==="cities"&&m==="GET"){await limit("cities:"+owner,20,60);const country=parse(z.string().regex(/^[A-Z]{2}$/),new URL(req.url).searchParams.get("country"));return ok({cities:await cities(country)})}
-  if(path==="search"&&m==="POST"){await limit("search:"+owner,8,60);const query=parse(searchSchema,await input(req));const {offers}=await search(query,owner);return ok({offers})}
+  if(path==="search"&&m==="POST"){await limit("search:"+owner,8,60);const query=parse(searchSchema,await input(req));const {offers,hotelPage}=await search(query,owner);return ok({offers,hotelPage})}
   if(path==="verify"&&m==="POST"){const {offerToken}=parse(z.object({offerToken:z.string().max(20000)}),await input(req));return ok(await verifyOffer(offerToken,owner))}
   if(path==="checkout"&&m==="POST"){await limit("checkout:"+owner,5,300);const body=parse(checkoutSchema,await input(req));if(customer?.mode==="account"&&hash("email:"+body.contact.email.trim().toLowerCase())!==customer.emailHash)throw new AppError("ACCOUNT_EMAIL_REQUIRED",403);const result=await prebook(body,owner);await grantActiveBooking(owner,result.booking.id);return ok(result)}
   if(path==="flight-extras"&&m==="POST"){const {bookingId}=parse(z.object({bookingId:id}),await input(req));return ok(await getExtras(bookingId,owner,await scope(bookingId)))}
@@ -75,6 +76,7 @@ async function dispatch(req:Request,context:{params:Promise<{path:string[]}>}){
   if(path==="payment"&&m==="POST"){const {bookingId,revision}=parse(z.object({bookingId:id,revision:z.string().length(64)}),await input(req));return ok(await paymentSession(bookingId,owner,revision,await scope(bookingId)))}
   if(path==="finalize"&&m==="POST"){const {bookingId}=parse(z.object({bookingId:id}),await input(req));return ok(await withBookingConfirmationEmail(await finalize(bookingId,owner,await scope(bookingId,true))))}
   if(path==="bookings"&&m==="GET")return ok({bookings:await withConfirmationEmail(await listBookings(owner,customer?.emailHash))});
+  if(path==="hotel-invoice"&&m==="GET"){await limit("hotel-invoice:"+owner,6,60);const bookingId=parse(id,new URL(req.url).searchParams.get("id"));return await hotelInvoice(await ownedBooking(bookingId,owner,await scope(bookingId)))}
   if(path==="booking-checkin"&&m==="GET"){const bookingId=parse(id,new URL(req.url).searchParams.get("id"));return ok(await privateCheckin(await ownedBooking(bookingId,owner,await scope(bookingId))))}
   if(path==="booking"&&m==="GET"){const bookingId=parse(id,new URL(req.url).searchParams.get("id"));return ok(await withBookingConfirmationEmail(publicBooking(await ownedBooking(bookingId,owner,await scope(bookingId)))))}
   if(path==="refresh"&&m==="POST"){const {bookingId}=parse(z.object({bookingId:id}),await input(req));return ok(await withBookingConfirmationEmail(await refresh(bookingId,owner,await scope(bookingId))))}
