@@ -1,3 +1,4 @@
+import {withConfirmationEmail,withBookingConfirmationEmail} from "@/server/email/confirmation-status";
 import {cancellationWebhook} from "@/server/booking/webhook";
 import {z} from "zod";
 import {selectionSchema} from "@/server/booking/ancillaries";
@@ -46,10 +47,10 @@ async function dispatch(req:Request,context:{params:Promise<{path:string[]}>}){
   if(path==="flight-extras-confirm"&&m==="POST"){const b=parse(z.object({bookingId:id,version:z.number().int().nonnegative()}),await input(req));return ok(await confirmExtras(b.bookingId,owner,b.version))}
   if(path==="flight-extras-reopen"&&m==="POST"){const {bookingId,revision}=parse(z.object({bookingId:id,revision:z.string().length(64)}),await input(req));return ok(await reopenExtras(bookingId,owner,revision))}
   if(path==="payment"&&m==="POST"){const {bookingId,revision}=parse(z.object({bookingId:id,revision:z.string().length(64)}),await input(req));return ok(await paymentSession(bookingId,owner,revision))}
-  if(path==="finalize"&&m==="POST"){const {bookingId}=parse(z.object({bookingId:id}),await input(req));return ok(await finalize(bookingId,owner))}
-  if(path==="bookings"&&m==="GET")return ok({bookings:await listBookings(owner,customer?.emailHash)});
-  if(path==="booking"&&m==="GET"){const bookingId=parse(id,new URL(req.url).searchParams.get("id"));return ok(publicBooking(await ownedBooking(bookingId,owner,customer?.emailHash)))}
-  if(path==="refresh"&&m==="POST"){const {bookingId}=parse(z.object({bookingId:id}),await input(req));return ok(await refresh(bookingId,owner,customer?.emailHash))}
+  if(path==="finalize"&&m==="POST"){const {bookingId}=parse(z.object({bookingId:id}),await input(req));return ok(await withBookingConfirmationEmail(await finalize(bookingId,owner)))}
+  if(path==="bookings"&&m==="GET")return ok({bookings:await withConfirmationEmail(await listBookings(owner,customer?.emailHash))});
+  if(path==="booking"&&m==="GET"){const bookingId=parse(id,new URL(req.url).searchParams.get("id"));return ok(await withBookingConfirmationEmail(publicBooking(await ownedBooking(bookingId,owner,customer?.emailHash))))}
+  if(path==="refresh"&&m==="POST"){const {bookingId}=parse(z.object({bookingId:id}),await input(req));return ok(await withBookingConfirmationEmail(await refresh(bookingId,owner,customer?.emailHash)))}
   if(path==="cancel-quote"&&m==="POST"){const {bookingId}=parse(z.object({bookingId:id}),await input(req));return ok(await cancelQuote(bookingId,owner,customer?.emailHash))}
   if(path==="cancel"&&m==="POST"){const {bookingId,token}=parse(z.object({bookingId:id,token:z.uuid(),confirm:z.literal(true)}),await input(req));return ok(await cancel(bookingId,token,owner,customer?.emailHash))}
   if(path==="otp"&&m==="POST"){await limit("otp:"+owner,3,300);const b=parse(z.object({email:z.email().transform(s=>s.toLowerCase()),language:z.enum(["ar","en"])}),await input(req));await requestCode(b.email,b.language);return ok({ok:true})}
