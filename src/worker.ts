@@ -1,6 +1,7 @@
 import handler from "vinext/server/fetch-handler";
 import {adminOriginRedirect} from "./admin-origin";
 import {reconcileDueBookings} from "./server/booking/service";
+import {retryProviderUpdates} from "./server/booking/provider-updates";
 import {reconcileDueCancellations} from "./server/booking/cancellation";
 export default {
  ...handler,
@@ -15,5 +16,5 @@ export default {
   }
   return handler.fetch(request,env,ctx);
  },
- async scheduled(){await Promise.all([reconcileDueCancellations(),reconcileDueBookings()])},
+ async scheduled(){await Promise.all([reconcileDueCancellations(),reconcileDueBookings(),retryProviderUpdates()])},
 };

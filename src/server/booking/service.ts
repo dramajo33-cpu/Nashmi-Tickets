@@ -1,4 +1,5 @@
 import {inspectPayment,validPublishableKey,intentId,type PaymentCheck} from "./payment-verification";
+import {flightChanges,type StoredBookingSummary} from "./provider-update-model";
 import {verifiedTransfer} from "./cancellation-model";
 import {readFlightFinancials} from "./refund-financials";
 import {quoteCancellation,requestCancellation,reconcileCancellation} from "./cancellation";
@@ -23,7 +24,7 @@ type Details=ReceiptDetails & {contact:CheckoutInput["contact"];guests:CheckoutI
 function data(j:any){return Array.isArray(j.data)?j.data[0]:j.data}
 async function ensureEnabled(kind:string){const c=config(),{value:s}=await getSettings();if(!c.bookingAllowed||!(kind==="flights"?s.flights:kind==="hotels"?s.hotels:false))throw new AppError("SERVICE_UNAVAILABLE",409)}
 function ensureSettlement(){if(!config().bookingAllowed)throw new AppError("SERVICE_UNAVAILABLE",409)}
-export function publicBooking(b:Row){return {id:b.id,kind:b.kind,status:b.status,paymentStatus:b.paymentStatus==="REFUND_ISSUED"&&(!b.cancellationDetails||!verifiedTransfer(b.cancellationDetails))?"REFUND_REVIEW":b.paymentStatus,ticketStatus:b.ticketStatus,reference:b.reference,price:{amount:Number(b.price),currency:b.currency},summary:b.summary,cancellation:b.cancellationDetails?{...b.cancellationDetails,providerAudit:undefined,history:undefined}:b.cancellationDetails,refund:b.refund===null?null:{amount:Number(b.refund),currency:b.refundCurrency},expiresAt:b.expiresAt,createdAt:b.createdAt,paymentRevision:b.transactionId?hash("payment:"+b.transactionId):undefined}}
+export function publicBooking(b:Row){return {id:b.id,kind:b.kind,status:b.status,paymentStatus:b.paymentStatus==="REFUND_ISSUED"&&(!b.cancellationDetails||!verifiedTransfer(b.cancellationDetails))?"REFUND_REVIEW":b.paymentStatus,ticketStatus:b.ticketStatus,reference:b.reference,price:{amount:Number(b.price),currency:b.currency},summary:{...(b.summary as StoredBookingSummary),providerPrivate:undefined,providerUpdates:(b.summary as StoredBookingSummary).providerUpdates?{...(b.summary as StoredBookingSummary).providerUpdates,checkinSource:undefined}:undefined},cancellation:b.cancellationDetails?{...b.cancellationDetails,providerAudit:undefined,history:undefined}:b.cancellationDetails,refund:b.refund===null?null:{amount:Number(b.refund),currency:b.refundCurrency},expiresAt:b.expiresAt,createdAt:b.createdAt,paymentRevision:b.transactionId?hash("payment:"+b.transactionId):undefined}}
 async function event(b:Row){await db().insert(bookingEvents).values({id:randomUUID(),bookingId:b.id,status:b.status,paymentStatus:b.paymentStatus})}
 async function patch(id:string,values:Partial<typeof bookings.$inferInsert>){const [b]=await db().update(bookings).set({...values,updatedAt:new Date()}).where(eq(bookings.id,id)).returning();await event(b);return b}
 export async function ownedBooking(id:string,owner:string,emailHash?:string){
@@ -217,6 +218,7 @@ async function applyProviderResult(b:Row,r:any){
  const providerId=r?.bookingId??r?.booking?.bookingId??b.providerId;
  const reference=r?.airlineLocators?.[0]?.airlinePnr??r?.booking?.airlineLocators?.[0]?.airlinePnr??r?.hotelConfirmationCode??r?.bookingRef??r?.booking?.bookingRef??b.reference??providerId??null;
  const confirmed=status.status==="CONFIRMED"&&typeof providerId==="string"&&reference;
+ const itinerary=confirmed&&b.kind==="flights"?flightChanges(summary,record):null;
  const changes={...status,ticketStatus:b.ticketStatus==="TICKETED"&&status.status!=="CANCELLED"?"TICKETED":status.ticketStatus,status:status.status==="CONFIRMED"&&!confirmed?"BOOKING_PENDING":b.status==="CONFIRMED"&&status.status==="BOOKING_PENDING"?"CONFIRMED":status.status,paymentStatus:status.status==="CANCELLED"?"REFUND_PENDING":b.paymentStatus==="CONFIRMED"?"CONFIRMED":status.status==="BOOKING_FAILED"&&status.paymentStatus!=="CONFIRMED"?"PAYMENT_REVIEW":status.paymentStatus};
  let details:Details|undefined;
  if(b.encryptedDetails){
@@ -226,7 +228,7 @@ async function applyProviderResult(b:Row,r:any){
    details.passengers=passengers.slice(0,30).filter((p:any)=>typeof p?.firstName==="string"&&typeof p?.lastName==="string").map((p:any)=>({firstName:p.firstName.slice(0,120),lastName:p.lastName.slice(0,120)}));
   }
  }
- const [updated]=await db().update(bookings).set({...changes,...(financials?{summary:{...summary,financials}}:{}),providerId:typeof providerId==="string"?providerId:b.providerId,reference:typeof reference==="string"?reference:b.reference,paymentSecret:null,...(details?{encryptedDetails:await seal(details)}:{}),updatedAt:new Date()}).where(and(eq(bookings.id,b.id),eq(bookings.status,b.status),eq(bookings.paymentStatus,b.paymentStatus),eq(bookings.ticketStatus,b.ticketStatus),eq(bookings.updatedAt,b.updatedAt))).returning();
+ const [updated]=await db().update(bookings).set({...changes,...(financials||itinerary?{summary:{...summary,...(itinerary??{}),...(financials?{financials}:{})}}:{}),providerId:typeof providerId==="string"?providerId:b.providerId,reference:typeof reference==="string"?reference:b.reference,paymentSecret:null,...(details?{encryptedDetails:await seal(details)}:{}),updatedAt:new Date()}).where(and(eq(bookings.id,b.id),eq(bookings.status,b.status),eq(bookings.paymentStatus,b.paymentStatus),eq(bookings.ticketStatus,b.ticketStatus),eq(bookings.updatedAt,b.updatedAt))).returning();
  if(!updated){const [current]=await db().select().from(bookings).where(eq(bookings.id,b.id));return publicBooking(current)}
  if(updated.status!==b.status||updated.paymentStatus!==b.paymentStatus||updated.ticketStatus!==b.ticketStatus)await event(updated);
  await notifyBooking(updated,details);

@@ -1,5 +1,6 @@
 import {customerIdentity,signupStart,signupConfirm,loginCustomer,resetStart,resetFinish,changePassword,logoutCustomer,getCustomerProfile,saveCustomerProfile,emailChangeStart,emailChangeVerify,emailChangeConfirm} from "@/server/security/accounts";
 import {withConfirmationEmail,withBookingConfirmationEmail} from "@/server/email/confirmation-status";
+import {privateCheckin} from "@/server/booking/provider-updates";
 import {cancellationWebhook} from "@/server/booking/webhook";
 import {z} from "zod";
 import {selectionSchema} from "@/server/booking/ancillaries";
@@ -74,6 +75,7 @@ async function dispatch(req:Request,context:{params:Promise<{path:string[]}>}){
   if(path==="payment"&&m==="POST"){const {bookingId,revision}=parse(z.object({bookingId:id,revision:z.string().length(64)}),await input(req));return ok(await paymentSession(bookingId,owner,revision,await scope(bookingId)))}
   if(path==="finalize"&&m==="POST"){const {bookingId}=parse(z.object({bookingId:id}),await input(req));return ok(await withBookingConfirmationEmail(await finalize(bookingId,owner,await scope(bookingId,true))))}
   if(path==="bookings"&&m==="GET")return ok({bookings:await withConfirmationEmail(await listBookings(owner,customer?.emailHash))});
+  if(path==="booking-checkin"&&m==="GET"){const bookingId=parse(id,new URL(req.url).searchParams.get("id"));return ok(await privateCheckin(await ownedBooking(bookingId,owner,await scope(bookingId))))}
   if(path==="booking"&&m==="GET"){const bookingId=parse(id,new URL(req.url).searchParams.get("id"));return ok(await withBookingConfirmationEmail(publicBooking(await ownedBooking(bookingId,owner,await scope(bookingId)))))}
   if(path==="refresh"&&m==="POST"){const {bookingId}=parse(z.object({bookingId:id}),await input(req));return ok(await withBookingConfirmationEmail(await refresh(bookingId,owner,await scope(bookingId))))}
   if(path==="cancel-quote"&&m==="POST"){const {bookingId}=parse(z.object({bookingId:id}),await input(req));return ok(await cancelQuote(bookingId,owner,await scope(bookingId)))}

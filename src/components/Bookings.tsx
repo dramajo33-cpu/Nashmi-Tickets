@@ -2,6 +2,7 @@
 import {useEffect,useState,useRef} from "react";
 import {AccountPanel,authChanged} from "./Account";
 import Link from "next/link";
+import {ProviderUpdatesPanel} from "./ProviderUpdates";
 import {CancellationReview,CancellationProgress,type CancellationOffer} from "./Cancellation";
 import {api} from "./api";
 import {usePreferences} from "./Preferences";
@@ -65,6 +66,7 @@ export function BookingPage({paymentReturn=false}:{paymentReturn?:boolean}){
    {b.status==="PAYMENT_PENDING"&&b.paymentStatus==="AWAITING_CUSTOMER"&&(!b.expiresAt||Date.parse(b.expiresAt)<=Date.now())&&<p role="status">{t("انتهت جلسة الدفع. نتحقق من النتيجة لدى المزود؛ لا تدفع من جديد قبل تأكيد الحالة.","The payment session expired. We are checking the outcome with the provider; do not pay again until it is verified.")}</p>}
    {extras?.booking.id===b.id&&b.status==="EXTRAS_PENDING"&&<FlightExtras key={b.id} initial={extras} onUpdated={r=>{setExtras(r);setItems(old=>old.map(x=>x.id===b.id?r.booking:x))}} onContinue={r=>{setExtras(null);setItems(old=>old.map(x=>x.id===b.id?r:x));setPayment(r)}}/>}
    {payment?.id===b.id&&b.status==="PAYMENT_PENDING"&&["READY","AWAITING_CUSTOMER"].includes(b.paymentStatus)&&!!b.expiresAt&&Date.parse(b.expiresAt)>Date.now()&&<PaymentForm booking={b}/>}
+   <ProviderUpdatesPanel updates={b.summary.providerUpdates} segments={b.summary.segments} bookingId={b.id} status={b.status}/>
    <CancellationProgress details={b.cancellation} status={b.status} paymentStatus={b.paymentStatus} onRefresh={canRefresh(b)?()=>refreshBooking(b.id):undefined} busy={busy}/>
    {quote?.id===b.id&&b.status==="CONFIRMED"&&<CancellationReview key={quote.token} quote={quote} busy={busy} changed={quote.changed} close={()=>setQuote(null)} refresh={()=>execute(async()=>setQuote({id:b.id,...await api<CancellationOffer>("cancel-quote",{bookingId:b.id})}))} confirm={()=>execute(async()=>{const r=await api("cancel",{bookingId:b.id,token:quote.token,confirm:true});if(r.quoteChanged){setQuote({id:b.id,...r.quote,changed:true});return}setItems(old=>old.map(x=>x.id===b.id?r:x));setQuote(null)},b.id)}/>}
   </article>)}
