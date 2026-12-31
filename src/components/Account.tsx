@@ -11,7 +11,7 @@ export function AccountPanel({embedded=false}:{embedded?:boolean}){
  function switchMode(next:typeof mode){setMode(next);setPassword("");setConfirm("");setError("");setNotice("")}
  useEffect(()=>{const params=new URLSearchParams(location.hash.slice(1)),reset=params.get("reset"),confirm=params.get("confirm");if(reset&&/^[a-f0-9]{64}$/.test(reset)){setToken(reset);setMode("reset");history.replaceState(null,"",location.pathname)}else if(confirm&&/^[a-f0-9]{64}$/.test(confirm)){setToken(confirm);setMode("confirm");history.replaceState(null,"",location.pathname)}},[]);
  const creating=mode==="signup"||mode==="reset";
- async function submit(e:FormEvent){e.preventDefault();setError("");setNotice("");if(creating&&password!==confirm){setError("PASSWORD_MISMATCH");return}setBusy(true);
+ async function submit(e:FormEvent){e.preventDefault();setError("");setNotice("");if(mode==="reset"&&password!==confirm){setError("PASSWORD_MISMATCH");return}setBusy(true);
  try{
   if(mode==="login"){await api("account/login",{email,password});authChanged();location.assign("/my-bookings")}
   if(mode==="signup"){await api("account/signup-start",{email,password,language:lang});setPassword("");setConfirm("");setNotice(t("إذا كان البريد متاحًا، فسيصلك رابط تأكيد التسجيل. الرابط صالح 10 دقائق.","If this email is available, a registration confirmation link will be sent. The link is valid for 10 minutes."))}
@@ -25,7 +25,7 @@ export function AccountPanel({embedded=false}:{embedded?:boolean}){
  {mode!=="reset"&&mode!=="confirm"&&<label className="form-field">{t("البريد الإلكتروني","Email")}<input type="email" autoComplete="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)}/></label>}
  {mode==="confirm"&&<p className="customer-notice">{t("اضغط تأكيد التسجيل لإكمال إنشاء حسابك والدخول مباشرة.","Press confirm registration to complete your account and sign in directly.")}</p>}
  {(mode==="login"||creating)&&<label className="form-field">{t("كلمة المرور","Password")}<input type="password" autoComplete={creating?"new-password":"current-password"} required minLength={creating?8:undefined} maxLength={512} value={password} onChange={e=>setPassword(e.target.value)}/>{creating&&<small>{t("8 حروف على الأقل، وفيها حرف كبير ورقم ورمز","At least 8 characters with an uppercase letter, a number and a symbol")}</small>}</label>}
- {creating&&<label className="form-field">{t("تأكيد كلمة المرور","Confirm password")}<input type="password" autoComplete="new-password" minLength={8} required value={confirm} onChange={e=>setConfirm(e.target.value)}/></label>}
+ {mode==="reset"&&<label className="form-field">{t("تأكيد كلمة المرور","Confirm password")}<input type="password" autoComplete="new-password" minLength={8} required value={confirm} onChange={e=>setConfirm(e.target.value)}/></label>}
  {error&&<p className="error" role="alert">{errorLabel(lang,error)}</p>}{notice&&<p className="customer-notice" role="status">{notice}</p>}
  <button className="primary" disabled={busy}>{mode==="login"?t("دخول","Sign in"):mode==="signup"||mode==="forgot"?t("إرسال","Send"):mode==="reset"?t("حفظ كلمة المرور","Save password"):t("تأكيد التسجيل","Confirm registration")}</button>
  </form>
