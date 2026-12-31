@@ -4,13 +4,13 @@ for(const english of [false,true])test((english?"English":"Arabic")+" booking re
  const original={id:"test",kind:"flights",status:"CONFIRMED",paymentStatus:"CONFIRMED",ticketStatus:"TICKETED",reference:"VMXJRN",price:{amount:463.466,currency:"JOD"},summary:{title:"ND",subtitle:"AMM → CDG",date:"2027-01-14"},confirmationEmailSent:true};
  const quote={paid,refund,penalty,eligibility:"partial",destination:"original_payment",expiresAt:Date.now()+240000,token:"test"};
  const cancelled={...original,status:"CANCELLED",paymentStatus:"REFUND_REVIEW",cancellation:{quote,requestedAt:"2026-12-31T02:05:30Z",confirmedAt:"2026-12-31T02:05:31Z",final:{refund,penalty,destination:"original_payment"}}};
- let emailSent=true;
+ let emailSent=true,refreshCount=0;
  await page.route("**/api/**",route=>{
   const path=new URL(route.request().url()).pathname;
   if(path==="/api/finalize")return route.fulfill({json:{...original,confirmationEmailSent:emailSent}});
   if(path==="/api/cancel-quote")return route.fulfill({json:quote});
   if(path==="/api/cancel")return route.fulfill({json:cancelled});
-  if(path==="/api/refresh")return route.fulfill({json:{...cancelled,paymentStatus:"REFUND_ISSUED"}});
+  if(path==="/api/refresh")return route.fulfill({json:++refreshCount===1?{...cancelled,paymentStatus:"REFUND_REVIEW",cancellation:{...cancelled.cancellation,transferred:{...refund,amount:50}}}:{...cancelled,paymentStatus:"REFUND_ISSUED",cancellation:{...cancelled.cancellation,transferred:refund,refundIssuedAt:"2026-12-31T02:06:00Z",attention:null}}});
   if(path==="/api/booking")return route.fulfill({json:{...original,confirmationEmailSent:emailSent}});
   return route.fulfill({status:503,json:{error:"UNAVAILABLE"}});
  });
@@ -39,6 +39,9 @@ for(const english of [false,true])test((english?"English":"Arabic")+" booking re
  await expect(progress.locator("li.complete")).toHaveCount(3);
  await expect(progress.locator(".cancel-status-note")).toContainText(english?"Transfer has not been confirmed":"لم يتأكد تحويله بعد");
  await expect(page.locator(".booking-success")).toHaveCount(0);
+ await progress.getByRole("button",{name:english?"Refresh status":"تحديث الحالة"}).click();
+ await expect(progress.locator("li.complete")).toHaveCount(3);
+ await expect(progress).toContainText(english?"Refund transfer reported by provider":"حوالة الاسترداد المبلغ عنها من المزود");
  await progress.getByRole("button",{name:english?"Refresh status":"تحديث الحالة"}).click();
  await expect(progress.locator("li.complete")).toHaveCount(4);
  emailSent=false;await page.goto("/payment-return?id=test");

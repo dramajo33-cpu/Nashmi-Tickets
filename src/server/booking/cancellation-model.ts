@@ -2,10 +2,11 @@ import {readFlightFinancials,refundBalance,type FlightFinancials} from "./refund
 import {round,minor,type Money} from "../pricing/money";
 export type Destination="original_payment"|"agency_deposit"|"voucher"|"bsp_settlement"|"manual"|"unknown";
 export type Quote={paid:Money;refund:Money;penalty:Money|null;eligibility:"full"|"partial"|"none";confidence:"confirmed"|"estimated";destination:Destination;expiresAt:number;estimated:true;financials?:FlightFinancials};
-export type CancellationDetails={providerAudit?:Record<string,string|number|boolean>;requestedAt:string|null;confirmedAt:string|null;checkedAt:string|null;quote:Quote|null;final:{refund:Money|null;penalty:Money|null;destination:Destination}|null;transferred?:Money|null;refundIssuedAt:string|null;attention:string|null;refundRevision?:number;financials?:FlightFinancials};
+export type RefundObservation={at:string;source:"cancel_response"|"provider_read"|"customer_consent";status:string;paymentStatus:string;refund:Money|null;penalty:Money|null;transferred:Money|null;captured:Money|null;destination:Destination;attention:string|null;revision:number};
+export type CancellationDetails={history?:RefundObservation[];providerAudit?:Record<string,string|number|boolean>;requestedAt:string|null;confirmedAt:string|null;checkedAt:string|null;quote:Quote|null;final:{refund:Money|null;penalty:Money|null;destination:Destination}|null;transferred?:Money|null;refundIssuedAt:string|null;attention:string|null;refundRevision?:number;financials?:FlightFinancials};
 export const destination=(v:unknown):Destination=>["original_payment","agency_deposit","voucher","bsp_settlement","manual"].includes(String(v))?v as Destination:"unknown";
 export function validMoney(amount:unknown,currency:unknown,paid:Money):Money|null{
- if(typeof amount!=="number"||!Number.isFinite(amount)||amount<0||currency!==paid.currency||minor(amount,paid.currency)>minor(paid.amount,paid.currency))return null;
+ if(typeof amount!=="number"||!Number.isFinite(amount)||amount<0||currency!==paid.currency||!Number.isSafeInteger(minor(amount,paid.currency))||minor(amount,paid.currency)>minor(paid.amount,paid.currency)||round(amount,paid.currency)!==amount)return null;
  return {amount:round(amount,paid.currency),currency:paid.currency};
 }
 export function makeQuote(paid:Money,refund:Money,penalty:Money|null,confidence:Quote["confidence"],dest:Destination,expiresAt:number):Quote{
@@ -103,6 +104,7 @@ export function cancellationOutcome(raw:any,paid:Money,previous:CancellationDeta
   prior.penalty?.amount!==penalty?.amount||prior.penalty?.currency!==penalty?.currency||prior.destination!==dest
  );
  const refundRevision=(previous.refundRevision??0)+(changed?1:0);
+ const invalidReportedMoney=(c?.refund_amount!=null&&!validMoney(c.refund_amount,cur,paid))||(c?.cancellation_fee!=null&&!validMoney(c.cancellation_fee,cur,paid));
  const conflict=conflictingDue||conflictingFee||previous.attention==="entitlement_conflict";
  const discrepancy=flight&&!!refund&&(!!balance.unallocated||!!balance.bookingDifference?.amount);
  const flightEvidence=!flight||(
@@ -110,14 +112,14 @@ export function cancellationOutcome(raw:any,paid:Money,previous:CancellationDeta
   !!previous.requestedAt&&Date.parse(x.refundedAt)>=Date.parse(previous.requestedAt)
  );
  const overdue=flight&&!!refund?.amount&&!!previous.confirmedAt&&Date.parse(now)-Date.parse(previous.confirmedAt)>=7*86400000;
- const issued=flightEvidence&&!discrepancy&&!conflict&&!balance.inconsistent&&!balance.unallocated&&dest==="original_payment"&&
+ const issued=flightEvidence&&!invalidReportedMoney&&!discrepancy&&!conflict&&!balance.inconsistent&&!balance.unallocated&&dest==="original_payment"&&
   !!refund&&!!transferred?.amount&&
   transferred.amount===refund.amount&&transferred.currency===refund.currency&&
   x.paymentStatus==="refunded"&&validRefundDate(x.refundedAt,now);
- const mismatch=conflict||reported||previous.attention==="transfer_mismatch";
+ const mismatch=conflict||invalidReportedMoney||reported||previous.attention==="transfer_mismatch";
  const paymentStatus=issued?"REFUND_ISSUED":mismatch||balance.inconsistent||discrepancy||overdue?"REFUND_REVIEW":
   refund?.amount===0?"NO_REFUND":refund&&dest==="original_payment"?"REFUND_PENDING":"REFUND_REVIEW";
- const attention=issued?null:conflict?"entitlement_conflict":mismatch?"transfer_mismatch":
+ const attention=issued?null:conflict?"entitlement_conflict":invalidReportedMoney?"invalid_provider_amount":mismatch?"transfer_mismatch":
   discrepancy?"financial_discrepancy":overdue?"transfer_overdue":paymentStatus==="REFUND_REVIEW"?"refund_review":null;
  return {status:"CANCELLED",paymentStatus,details:{...previous,transferred:transferred??previous.transferred??null,
   refundIssuedAt:issued?x.refundedAt:null,confirmedAt:previous.confirmedAt??now,checkedAt:now,refundRevision,
@@ -131,4 +133,13 @@ export function verifiedTransfer(details:CancellationDetails){
  return !details.attention&&details.final?.destination==="original_payment"&&!!due&&!!actual&&
   actual.amount>0&&actual.amount===due.amount&&actual.currency===due.currency&&
   validRefundDate(details.refundIssuedAt,new Date().toISOString());
+}
+
+// Operational history, not a bank or agency settlement ledger. Persist in the same
+// optimistic update as the financial state, so retries cannot duplicate observations.
+export function recordRefundObservation(details:CancellationDetails,status:string,paymentStatus:string,source:RefundObservation["source"],at:string):CancellationDetails{
+ const entry:RefundObservation={at,source,status,paymentStatus,refund:details.final?.refund??null,penalty:details.final?.penalty??null,transferred:details.transferred??null,captured:details.financials?.captured??null,destination:details.final?.destination??"unknown",attention:details.attention??null,revision:details.refundRevision??0};
+ const history=details.history??[];
+ const key=(v:RefundObservation)=>JSON.stringify([v.status,v.paymentStatus,v.refund?.amount,v.refund?.currency,v.penalty?.amount,v.penalty?.currency,v.transferred?.amount,v.transferred?.currency,v.captured?.amount,v.captured?.currency,v.destination,v.attention,v.revision]);
+ return {...details,history:history.length&&key(history[history.length-1])===key(entry)?history:[...history,entry].slice(-50)};
 }

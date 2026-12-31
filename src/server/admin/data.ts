@@ -48,7 +48,19 @@ export async function customerDetail(bookingId:string,actor:{id:string;role:Admi
 export async function financialReport(q:ListQuery){
  const d=db();const where=filters(q);
  const result=await d.select({currency:bookings.currency,total:count(),confirmed:sql<number>`count(*) FILTER(WHERE ${bookings.status}='CONFIRMED' AND ${bookings.paymentStatus}='CONFIRMED')::int`,sales:sql<string>`coalesce(sum(${bookings.price}) FILTER(WHERE ${bookings.status}='CONFIRMED' AND ${bookings.paymentStatus}='CONFIRMED'),0)::text`,commissionReported:sql<string>`coalesce(sum(CASE WHEN ${bookings.status}='CONFIRMED' AND ${bookings.paymentStatus}='CONFIRMED' AND ${bookings.summary}->'commission'->>'currency'=${bookings.currency} AND jsonb_typeof(${bookings.summary}->'commission'->'amount')='number' THEN (${bookings.summary}->'commission'->>'amount')::numeric ELSE 0 END),0)::text`,commissionCount:sql<number>`count(*) FILTER (WHERE ${bookings.status}='CONFIRMED' AND ${bookings.paymentStatus}='CONFIRMED' AND ${bookings.summary}->'commission'->>'currency'=${bookings.currency} AND jsonb_typeof(${bookings.summary}->'commission'->'amount')='number')::int`}).from(bookings).where(where).groupBy(bookings.currency);
- const refunds=await d.select({currency:bookings.refundCurrency,amount:sql<string>`coalesce(sum(${bookings.refund}),0)::text`,count:count()}).from(bookings).where(and(where,sql`${bookings.refund} IS NOT NULL AND ${bookings.refundCurrency} IS NOT NULL`)).groupBy(bookings.refundCurrency);
+ // The status flag alone is not financial evidence. Require matching entitlement,
+ // transfer, currency and an issuance timestamp, and separate unresolved amounts.
+ const issuedProof=sql`(${bookings.paymentStatus}='REFUND_ISSUED' AND ${bookings.refundCurrency}=${bookings.currency} AND ${bookings.refund}>0 AND ${bookings.cancellationDetails}->>'refundIssuedAt' IS NOT NULL AND ${bookings.cancellationDetails}->>'attention' IS NULL AND ${bookings.cancellationDetails}->'final'->>'destination'='original_payment' AND ${bookings.cancellationDetails}->'final'->'refund'->>'currency'=${bookings.currency} AND ${bookings.cancellationDetails}->'transferred'->>'currency'=${bookings.currency} AND CASE WHEN jsonb_typeof(${bookings.cancellationDetails}->'final'->'refund'->'amount')='number' AND jsonb_typeof(${bookings.cancellationDetails}->'transferred'->'amount')='number' THEN (${bookings.cancellationDetails}->'final'->'refund'->>'amount')::numeric=${bookings.refund} AND (${bookings.cancellationDetails}->'transferred'->>'amount')::numeric=${bookings.refund} ELSE false END) IS TRUE`;
+ const needsReview=sql`(${bookings.paymentStatus}='REFUND_REVIEW' OR (${bookings.paymentStatus}='REFUND_ISSUED' AND NOT (${issuedProof})))`;
+ const refunds=await d.select({
+  currency:bookings.currency,count:count(),
+  amount:sql<string>`coalesce(sum(${bookings.refund}) FILTER(WHERE ${bookings.refundCurrency}=${bookings.currency}),0)::text`,
+  issued:sql<string>`coalesce(sum(${bookings.refund}) FILTER(WHERE ${issuedProof}),0)::text`,
+  pending:sql<string>`coalesce(sum(${bookings.refund}) FILTER(WHERE ${bookings.paymentStatus}='REFUND_PENDING' AND ${bookings.refundCurrency}=${bookings.currency}),0)::text`,
+  review:sql<string>`coalesce(sum(${bookings.refund}) FILTER(WHERE ${needsReview} AND ${bookings.refundCurrency}=${bookings.currency}),0)::text`,
+  unknown:sql<number>`count(*) FILTER(WHERE ${bookings.refund} IS NULL OR ${bookings.refundCurrency} IS DISTINCT FROM ${bookings.currency})::int`,
+  reviewCount:sql<number>`count(*) FILTER(WHERE ${needsReview})::int`
+ }).from(bookings).where(and(where,inArray(bookings.status,["CANCEL_PENDING","CANCELLED"]))).groupBy(bookings.currency);
  return {currencies:result,refunds}
 }
 export async function listEmail(page:number){const d=db();const [rows,[n]]=await d.batch([d.select({key:emailEvents.key,bookingId:emailEvents.bookingId,status:emailEvents.status,createdAt:emailEvents.createdAt}).from(emailEvents).orderBy(desc(emailEvents.createdAt)).limit(40).offset((page-1)*40),d.select({total:count()}).from(emailEvents)]);const c=config();return {rows,total:n.total,page,pageSize:40,configured:!!(c.RESEND_API_KEY&&c.EMAIL_FROM)}}

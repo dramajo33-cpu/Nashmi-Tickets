@@ -208,3 +208,36 @@ it("requires explicit matching transfer evidence for a cancelled flight",()=>{
 });
 
 it("accepts a freshly fetched quote with omitted expiry for a short local window",()=>{const {expiresAt,...fresh}=quote();const now=Date.now();expect(flightQuote([fresh],paid,now)?.expiresAt).toBe(now+60000);expect(flightQuote([{...fresh,expiresAt:"invalid"}],paid,now)).toBeNull();});
+
+describe("phase 2 financial observation and external cancellation",()=>{
+ it("tracks only changed financial observations and never repeats a cancellation",async()=>{
+  mock.provider.mockReset();
+  const b=await booking();
+  mock.provider.mockImplementation(async(p:string,_body:any,opts:any)=>opts?.method==="POST"?{data:{status:"CANCELLED",refund_amount:80,cancellation_fee:20,currency:"JOD",destination:"original_payment"}}:p.endsWith("/cancellations")?{data:[quote()]}:{data:{bookingId:b.providerId,status:"CONFIRMED"}});
+  const q=await quoteCancellation(b),r=await requestCancellation(b,q.token);
+  expect(r.booking?.cancellationDetails?.history?.map(h=>h.source)).toEqual(["customer_consent","cancel_response"]);
+  const read=async()=>{await client.query("UPDATE bookings SET cancellation_check_at=now()-interval '1 second' WHERE id=$1",[b.id]);const [x]=await mock.db.select().from(schema.bookings).where((await import("drizzle-orm")).eq(schema.bookings.id,b.id));return reconcileCancellation(x)};
+  mock.provider.mockResolvedValue({data:{bookingId:b.providerId,status:"CANCELLED",refund_amount:70,cancellation_fee:30,currency:"JOD",destination:"original_payment"}});
+  const changed=await read(),same=await read();
+  expect(changed.cancellationDetails?.history?.map(h=>h.refund?.amount??null)).toEqual([null,80,70]);
+  expect(same.cancellationDetails?.history).toHaveLength(3);
+  expect(mock.provider.mock.calls.filter(c=>c[2]?.method==="POST")).toHaveLength(1);
+ });
+ it("accepts a cancellation performed by the provider only after a matching confirmed GET",async()=>{
+  const {reconcileExternalCancellation}=await import("../src/server/booking/cancellation");
+  const b=await booking();mock.provider.mockReset();
+  mock.provider.mockResolvedValueOnce({data:{bookingId:"different",status:"CANCELLED"}});await expect(reconcileExternalCancellation(b)).rejects.toMatchObject({status:502});
+  mock.provider.mockResolvedValueOnce({data:[{bookingId:b.providerId,status:"CANCELLED"},{bookingId:b.providerId,status:"CANCELLED"}]});await expect(reconcileExternalCancellation(b)).rejects.toMatchObject({status:502});
+  mock.provider.mockResolvedValueOnce({data:{bookingId:b.providerId,status:"CONFIRMED"}});expect((await reconcileExternalCancellation(b)).status).toBe("CONFIRMED");
+  mock.provider.mockResolvedValueOnce({data:{bookingId:b.providerId,status:"CANCELLED",refund_amount:80,cancellation_fee:20,currency:"JOD",destination:"original_payment"}});
+  const result=await reconcileExternalCancellation(b);
+  expect(result.status).toBe("CANCELLED");expect(result.paymentStatus).toBe("REFUND_PENDING");expect(result.cancellationDetails?.requestedAt).toBeNull();expect(result.cancellationDetails?.history?.[0]?.source).toBe("provider_read");
+  expect(mock.provider.mock.calls.every(c=>!c[2]?.method)).toBe(true);
+ });
+ it("never confirms issuance with a malformed fractional provider entitlement",()=>{
+  const raw={status:"CANCELLED",refund_amount:80,cancellation_fee:20,destination:"original_payment",currency:"JOD"};
+  const a=cancellationOutcome(raw,paid,initialDetails(null),"hotels");
+  const r=cancellationOutcome({...raw,refund_amount:80.0001,amountRefunded:80,paymentStatus:"refunded",refundedAt:"2026-12-29T11:00:00Z"},paid,a.details,"hotels");
+  expect(r.paymentStatus).toBe("REFUND_REVIEW");expect(r.details.final?.refund?.amount).toBe(80);expect(r.details.refundIssuedAt).toBeNull();
+ });
+});

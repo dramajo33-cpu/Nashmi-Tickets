@@ -5,7 +5,7 @@ import {bookings,providerWebhookEvents} from "@/database/schema";
 import {config} from "@/config/env";
 import {AppError} from "../errors";
 import {reconcile} from "./service";
-import {reconcileCancellation} from "./cancellation";
+import {reconcileCancellation,reconcileExternalCancellation} from "./cancellation";
 import {validMoney} from "./cancellation-model";
 function equal(a:string,b:string){const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y)}
 export async function cancellationWebhook(req:Request){
@@ -41,6 +41,13 @@ export async function cancellationWebhook(req:Request){
    const updated=await reconcile(b,undefined,pid);
    if(updated.status==="PAYMENT_PENDING"||updated.status==="BOOKING_PENDING"&&(event.event_name==="flight.book.confirmed"||event.event_name==="booking.book"))throw new AppError("SERVICE_UNAVAILABLE",503);
   }
+  await remember();return {ok:true};
+ }
+ if(b.status==="CONFIRMED"&&["flight.book.cancelled","booking.cancel","booking.refund"].includes(event.event_name)){
+  const updated=await reconcileExternalCancellation(b);
+  if(updated.status!=="CANCELLED")throw new AppError("SERVICE_UNAVAILABLE",503);
+  // A refund event is still only a signal, and can be retried while settlement is incomplete.
+  if(event.event_name==="booking.refund"&&updated.paymentStatus!=="REFUND_ISSUED")throw new AppError("SERVICE_UNAVAILABLE",503);
   await remember();return {ok:true};
  }
  if(!["CANCEL_PENDING","CANCELLED"].includes(b.status))return {ok:true};
