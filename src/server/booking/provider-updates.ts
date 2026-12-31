@@ -108,7 +108,10 @@ async function sendUpdate(b:Row,n:ProviderNotice){
  if(!n.email||!b.encryptedDetails||b.status!=="CONFIRMED"||b.paymentStatus!=="CONFIRMED")return;
  const details=await unseal<ReceiptDetails>(b.encryptedDetails);
  const ar=details.language==="ar";
- await deliverNotification(b.id,details,"provider-update-"+n.key,{subject:ar?"تحديث على حجزك — Nashmi Tickets":"Booking update — Nashmi Tickets",text:ar?"وصل تحديث من مزود السفر بخصوص حجزك "+(b.reference??"")+". راجع التفاصيل الحالية في حجوزاتي أو تواصل مع الدعم. هذه الرسالة لا تعني تأكيد أي استرداد مالي.":"A travel provider update was received for booking "+(b.reference??"")+". Review My bookings or contact support. This message does not confirm a refund."});
+ const labels:Partial<Record<typeof n.kind,[string,string]>>={schedule_changed:["تغيير موعد الرحلة","Flight schedule change"],hotel_checkin:["تعليمات تسجيل الوصول للفندق","Hotel check-in instructions"],hotel_relocation:["تحديث مكان الإقامة","Accommodation relocation update"],hotel_amendment:["تعديل حجز الفندق","Hotel booking amendment"],provider_notification:["تنبيه شركة الطيران","Airline notification"]};
+ const title=labels[n.kind]?.[ar?0:1]??(ar?"تحديث على حجزك":"Booking update");
+ const explanation=n.kind==="hotel_checkin"?(ar?"تتوفر تعليمات تسجيل الوصول الخاصة بحجزك داخل حجوزاتي بعد التحقق من البريد.":"Your private check-in instructions are available in My bookings after email verification."):n.kind==="schedule_changed"?(ar?"أبلغ المزود عن تغيير في جدول الرحلة. تحقق من التفاصيل والموعد المحدّث في حجوزاتي قبل السفر.":"The provider reported a schedule change. Review the current itinerary in My bookings before traveling."):(ar?"راجع التفاصيل الحالية في حجوزاتي أو تواصل مع الدعم. هذه الرسالة لا تعني تأكيد أي استرداد مالي.":"Review My bookings or contact support. This message does not confirm a refund.");
+ await deliverNotification(b.id,details,"provider-update-"+n.key,{subject:title+" — Nashmi Tickets",text:title+"\n\n"+(ar?"الرقم المرجعي: ":"Booking reference: ")+(b.reference??"")+"\n\n"+explanation});
 }
 export async function retryProviderUpdates(){
  if(!config().bookingAllowed||!config().RESEND_API_KEY)return;

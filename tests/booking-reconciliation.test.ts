@@ -30,7 +30,7 @@ describe("scheduled booking reconciliation",()=>{
   await mock.db.update(schema.bookings).set({updatedAt:new Date(Date.now()-180000)}).where(eq(schema.bookings.id,b.id));
   mock.provider.mockResolvedValue({data:[{booking:{bookingId:b.providerId,bookingRef:"FH-TEST",status:"CONFIRMED",paymentStatus:"completed",ticketData:{tickets:[{number:"test"}]}}}]});
   await reconcileDueBookings();c=await current(b.id);
-  expect(c.status).toBe("CONFIRMED");expect(c.paymentStatus).toBe("CONFIRMED");expect(c.ticketStatus).toBe("TICKETED");expect(mock.notify.mock.calls.map(x=>x[2])).toEqual(["pending","confirmation"]);
+  expect(c.status).toBe("CONFIRMED");expect(c.paymentStatus).toBe("CONFIRMED");expect(c.ticketStatus).toBe("TICKETED");expect(mock.notify.mock.calls.map(x=>x[2])).toEqual(["pending","payment","confirmation"]);
   expect(mock.provider.mock.calls.every(x=>x[0]==="/flights/bookings/"+b.providerId&&x[1]===undefined&&!x[2]?.method)).toBe(true);
  });
  it("does not interrupt a new finalization or submit another charge",async()=>{
@@ -74,7 +74,7 @@ it("checks hotel payment once after concurrent returns and confirms only the mat
  await Promise.all([finalize(b.id,b.owner),finalize(b.id,b.owner)]);
  expect(mock.provider.mock.calls.map(x=>x[0])).toEqual(["/rates/book","/bookings/hotel-two"]);
  expect(await current(b.id)).toMatchObject({status:"CONFIRMED",paymentStatus:"CONFIRMED",ticketStatus:"NOT_ISSUED"});
- expect(mock.notify.mock.calls.map(x=>x[2])).toEqual(["confirmation"]);
+ expect(mock.notify.mock.calls.map(x=>x[2])).toEqual(["payment","confirmation"]);
 });
 
 async function awaiting(kind:"flights"|"hotels"="flights",expired=false){
