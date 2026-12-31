@@ -11,3 +11,12 @@ describe("flight baggage",()=>{
  it("clearing all selections produces an actual empty replacement",()=>{const s=state();expect(validateSelections(s,[])).toEqual([]);expect(sameSelections([{key:s.options[0].key,passengerIndex:0,quantity:1}],[])).toBe(false)});
  it("does not claim free or zero baggage when missing",()=>{expect(normalizeBaggage(undefined)).toBeUndefined();expect(normalizeBaggage([{bagType:"CHECKED",weightKg:23}])?.[0].pieces).toBeUndefined();expect(normalizeBaggage([{bagType:"CHECKED",pieces:0}])?.[0].pieces).toBe(0)});
 });
+
+describe("seat and bag extras",()=>{
+ const seat={serviceId:"seat-a",category:"seat",name:"Seat 14A — Exit Row (AMM→IST)",segmentKey:"seg1",passengerType:"ALL",metadata:{seat:{}},pricing:{display:{amount:48.77,currency:"USD"}}};
+ const a={...seat,serviceId:"seat-b",name:"Seat 14B"};
+ const ret={...seat,serviceId:"seat-return",segmentKey:"seg2"};
+ const make=():ExtraState=>({options:readCatalog({groups:[{category:"seat",services:[seat,a,ret,{...seat,serviceId:"no-segment",segmentKey:undefined},{...seat,serviceId:"wrong-category",category:"meal"},{...seat,serviceId:"unavailable",metadata:{seat:{available:false}}}]},{category:"baggage",services:[option]},{category:"insurance",services:[seat]}]},"USD",randomUUID),passengerTypes:[0,0],selected:[],version:0});
+ it("accepts only validated seats and bags and removes private identifiers",()=>{const s=make();expect(s.options.map(o=>o.category)).toEqual(["seat","seat","seat","baggage"]);expect(s.options[0]).toMatchObject({seatNumber:"14A",maxQuantity:1,segmentKey:"seg1"});expect(publicExtras(s).options.every(o=>!("serviceId" in o))).toBe(true)});
+ it("rejects two seats for the same passenger/segment or one seat for two passengers",()=>{const s=make();const select=(i:number,p=0,q=1)=>({key:s.options[i].key,passengerIndex:p,quantity:q});expect(()=>validateSelections(s,[select(0),select(1)])).toThrow("EXTRAS_INVALID");expect(()=>validateSelections(s,[select(0),select(0,1)])).toThrow("EXTRAS_INVALID");expect(()=>validateSelections(s,[select(0,0,2)])).toThrow("EXTRAS_INVALID");expect(validateSelections(s,[select(0),select(1,1),select(2),select(3)])).toHaveLength(4)});
+});

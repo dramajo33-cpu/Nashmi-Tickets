@@ -495,3 +495,60 @@
 .nt-storefront .flight-passengers .consent{margin:0;align-items:start}
 @media(max-width:760px){.nt-storefront .checkout-modal.flight-passengers{padding:10px 12px 18px;min-height:100dvh;border-radius:0}.nt-storefront .flight-passengers .modal-header{min-height:112px}}
 @media(max-width:355px){.nt-storefront .flight-passengers .form-grid{grid-template-columns:minmax(0,1fr)}.nt-storefront .flight-passengers .modal-header h2{font-size:17px}}
+
+/* Flight add-ons: the same photographic header, ticket surfaces and gold accents. */
+.nt-storefront .flight-addons,.flight-addons-content{
+ --a-panel:#fff;--a-ink:#131936;--a-muted:#59627c;--a-line:#cfd6ed;--a-soft:#edf0fa;--a-bg:var(--paper);--a-gold:#956800;
+}
+[data-theme=dark] .nt-storefront .flight-addons,[data-theme=dark] .flight-addons-content{
+ --a-panel:#1c2453;--a-ink:#f7f8ff;--a-muted:#c4ccef;--a-line:#46528e;--a-soft:#141b45;--a-bg:#10163c;--a-gold:var(--gold);
+}
+.nt-storefront .checkout-modal.flight-addons{background:var(--a-bg);color:var(--a-ink);padding:16px 20px;gap:12px}
+.nt-storefront .flight-addons .modal-header{position:relative;isolation:isolate;overflow:hidden;border:1px solid #5965ad;border-radius:20px;margin:0;padding:17px 15px;min-height:clamp(116px,25vw,165px);align-items:flex-start;background:#141948;color:#fff}
+.nt-storefront .flight-addons .modal-header::before{inset:0;opacity:1;background:linear-gradient(90deg,transparent 0%,#14194822 29%,#141948e0 61%,#141948 100%),url('/cards/passengers.webp') left center/cover no-repeat,#141948}
+[dir=ltr] .nt-storefront .flight-addons .modal-header::before{transform:scaleX(-1)}
+.nt-storefront .flight-addons .modal-header>div{max-width:65%;margin-block:auto;min-width:0}
+.nt-storefront .flight-addons .modal-header h2{display:flex;align-items:center;gap:6px;font-size:clamp(18px,4.7vw,25px);line-height:1.35;overflow-wrap:anywhere}
+.nt-storefront .flight-addons .modal-header h2 svg{color:var(--gold);flex-shrink:0}
+.nt-storefront .flight-addons .modal-header p{margin-top:7px;color:#e0e5ff;font-size:13px;overflow-wrap:anywhere}
+.nt-storefront .flight-addons .modal-header button{background:#121842b8;border:1px solid #aeb8ef61;width:36px;height:36px;flex-shrink:0;display:grid;place-items:center}
+.nt-storefront .flight-addons .checkout-summary{background:var(--a-panel);border:1px solid var(--a-line);border-radius:16px;padding:14px 18px;margin:0}
+.nt-storefront .flight-addons .checkout-summary strong{font-size:clamp(22px,6vw,32px);color:var(--a-ink)}
+.flight-addons-content{gap:14px;color:var(--a-ink)}
+.addons-intro{display:flex;align-items:center;gap:9px;padding:12px;border:1px solid var(--a-line);border-radius:13px;background:var(--a-soft);color:var(--a-muted);font-size:13px}
+.addons-intro svg,.addons-traveller h4 svg{color:var(--a-gold);flex-shrink:0}
+.addons-panel{min-width:0;padding:14px;border:1px solid var(--a-line);border-radius:18px;background:var(--a-panel)}
+.addons-section-heading{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+.addons-icon{display:grid;place-items:center;width:44px;height:44px;flex-shrink:0;background:#ffca08;color:#141948;border-radius:13px}
+.flight-addons-content .addons-section-heading h3{margin:0;color:var(--a-ink);font-size:18px}
+.addons-section-heading small{display:block;color:var(--a-muted);font-size:12px;margin-top:3px}
+.addons-count{margin-inline-start:auto;border:1px solid var(--a-line);background:var(--a-soft);color:var(--a-ink);border-radius:99px;min-width:30px;text-align:center;padding:5px;font-weight:800;font-size:13px}
+.flight-addons-content .addons-traveller{min-width:0;margin:10px 0 0;padding:11px;background:var(--a-soft);border:1px solid var(--a-line);border-radius:13px}
+.addons-traveller h4{display:flex;align-items:center;gap:7px;color:var(--a-ink);font-size:14px;padding:0 0 8px}
+.seat-segment{border:1px solid var(--a-line);border-radius:10px;background:var(--a-panel);margin-top:7px;overflow:hidden}
+.seat-segment summary{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:11px;cursor:pointer;font-size:13px}
+.seat-segment summary::-webkit-details-marker{display:none}
+.seat-segment summary span{display:flex;align-items:center;gap:5px;min-width:0}
+.seat-segment summary svg,.seat-summary-value{color:var(--a-gold)}
+.seat-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(75px,1fr));gap:7px;max-height:290px;overflow:auto;padding:10px;border-top:1px dashed var(--a-line);overscroll-behavior:contain}
+.seat-choice{display:grid;justify-items:center;gap:3px;padding:8px 3px;border-radius:9px;background:var(--a-soft);border:1px solid var(--a-line);color:var(--a-ink);min-height:75px;font-size:12px}
+.seat-choice svg{color:var(--a-gold)}
+.seat-choice small{font-size:10px;overflow-wrap:anywhere;color:var(--a-muted);line-height:1.25}
+.seat-choice.chosen{background:#ffca08;color:#141948;border-color:#cc9800}
+.seat-choice.chosen small,.seat-choice.chosen svg{color:#141948}
+.seat-choice:disabled{opacity:.45}
+.seat-choice:focus-visible{outline:2px solid var(--a-gold);outline-offset:2px}
+.seat-selected{padding:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px dashed var(--a-line);font-size:12px}
+.seat-selected span{display:flex;gap:4px;align-items:center;min-width:0}
+.seat-selected button{color:var(--a-gold);background:transparent;border:0;text-decoration:underline;padding:4px;flex-shrink:0}
+.flight-addons-content .bag-option{background:var(--a-panel);border:1px solid var(--a-line);border-radius:10px;padding:10px;margin-top:7px;gap:7px;color:var(--a-ink)}
+.flight-addons-content .bag-option small{color:var(--a-muted)}
+.flight-addons-content .bag-option strong{color:var(--a-ink)}
+.flight-addons-content .bag-stepper button{color:var(--a-ink);border:1px solid var(--a-line);background:var(--a-soft)}
+.addons-checkout{display:grid;gap:10px;background:var(--a-panel);border:1px solid var(--a-line);border-radius:16px;padding:13px}
+.flight-addons-content .extras-total{background:var(--a-soft);color:var(--a-ink)}
+.flight-addons-content .extras-total strong{color:var(--a-ink)}
+.flight-addons-content .primary{border-radius:99px;background:linear-gradient(135deg,#4552d1,#2f3bab);white-space:normal}
+.flight-addons-content .saved-bags{color:var(--a-gold)}
+@media(max-width:760px){.nt-storefront .checkout-modal.flight-addons{padding:10px 12px 18px;min-height:100dvh;border-radius:0}.nt-storefront .flight-addons .modal-header{min-height:112px}.addons-panel{padding:10px}.seat-list{grid-template-columns:repeat(auto-fit,minmax(65px,1fr))}}
+@media(max-width:355px){.nt-storefront .flight-addons .modal-header h2{font-size:17px}.addons-panel{padding:8px}.addons-traveller{padding:7px}.seat-list{padding:6px;gap:5px}}
