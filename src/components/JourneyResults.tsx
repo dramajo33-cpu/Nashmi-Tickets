@@ -1,6 +1,7 @@
 "use client";
 import {useState,useRef} from "react";
-import {ArrowLeft,ArrowRight,Pencil,Luggage,Plane,SlidersHorizontal,X,Hotel,Ticket,CalendarDays,Sun,Moon} from "lucide-react";
+import {ArrowLeft,ArrowRight,Pencil,Luggage,Plane,SlidersHorizontal,X,Hotel,Ticket,CalendarDays,Sun,Moon,MapPin,BedDouble,UsersRound,Utensils} from "lucide-react";
+import {HotelPhoto,HotelRating,StayDates} from "./HotelDetails";
 import {allowanceText,bagLabel} from "./FlightDetails";
 import {usePreferences} from "./Preferences";
 import {cityDisplay,type AirportLocation} from "@/shared/destinations";
@@ -37,11 +38,11 @@ function Leg({list,label,airportName}:{list:Segment[];label:string;airportName:A
 function Fare({item,select,best,more,airportName}:{item:Offer;select:(o:Offer)=>void;best:boolean;more:Offer[];airportName:AirportName}){
  const {format,t,lang}=usePreferences(),o=item.summary,flight=o.kind==="flights";
  return <article className={"jet-ticket"+(flight?" jet-flight-ticket":" jet-stay")}>
- {!flight&&o.image&&<img src={o.image} alt="" loading="lazy"/>}
+ {!flight&&<HotelPhoto summary={o}/>}
  <div className="jet-ticket-body">
  <header><span>{flight?<Plane size={18}/>:<Hotel size={18}/>}</span><h3 dir="auto">{o.title}</h3>
  {best&&<small>{t("الأرخص","Lowest price")}</small>}</header>
- {flight?legs(o).map((list,i)=><Leg key={i} list={list} label={i===0?t("الذهاب","Outbound"):t("العودة","Return")} airportName={airportName}/>):<><p>{o.subtitle}</p><p><strong className="jet-stars">{"★".repeat(Math.max(0,Math.min(5,Math.round(o.stars||0))))}</strong> {o.board}</p>
+ {flight?legs(o).map((list,i)=><Leg key={i} list={list} label={i===0?t("الذهاب","Outbound"):t("العودة","Return")} airportName={airportName}/>):<><HotelRating summary={o}/>{(o.hotelAddress||o.hotelCity)&&<p className="hotel-result-location"><MapPin size={16}/><span dir="auto">{o.hotelAddress||o.hotelCity}</span></p>}<div className="hotel-result-room"><BedDouble size={19}/><strong dir="auto">{o.subtitle||t("عرض الإقامة","Stay offer")}</strong></div>{o.board&&<p className="hotel-result-board"><Utensils size={16}/><span dir="auto">{o.board}</span></p>}
  {o.fees?.filter(f=>!f.included).map((fee,i)=><small key={i}>{t("رسوم إضافية في الفندق","Additional property fee")} {fee.amount} {fee.currency}</small>)}</>}
  {flight?<div className="jet-ticket-meta">
  {!!o.baggage?.length&&<div className="jet-bags"><Luggage size={14}/>{Array.from(new Set(o.baggage.map(b=>bagLabel(b.type,t)+" · "+allowanceText(b,t)))).join(" / ")}</div>}
@@ -49,7 +50,7 @@ function Fare({item,select,best,more,airportName}:{item:Offer;select:(o:Offer)=>
  </div>:<small className="jet-policy"><Ticket size={15}/>{o.refundable===true?t("قابل للاسترداد وفق الشروط","Refundable subject to terms"):o.refundable===false?t("تطبق قيود الاسترداد","Refund restrictions apply"):t("راجع شروط السعر","Review fare conditions")}</small>}
  </div>
  <div className="jet-ticket-foot"><div><small>{t("السعر الإجمالي","Total price")}</small><b>{format(o.price)}</b></div>
- <button className="primary" onClick={()=>select(item)}>{flight?t("عرض تفاصيل الرحلة","View flight details"):t("اختيار العرض","Select offer")}{flight&&(lang==="ar"?<ArrowLeft size={17} aria-hidden="true"/>:<ArrowRight size={17} aria-hidden="true"/>)}</button></div>
+ <button className="primary" onClick={()=>select(item)}>{flight?t("عرض تفاصيل الرحلة","View flight details"):t("عرض الفندق والغرف","View hotel & rooms")}{flight&&(lang==="ar"?<ArrowLeft size={17} aria-hidden="true"/>:<ArrowRight size={17} aria-hidden="true"/>)}</button></div>
  {more.length>0&&<details className="jet-rooms"><summary>{t("بقية عروض الفندق","Other room offers")} ({more.length})</summary>
  {more.map(option=><div key={option.token}>
  <strong dir="auto">{option.summary.subtitle}</strong><p>{option.summary.board} · {option.summary.refundable===true?t("قابل للاسترداد وفق الشروط","Refundable subject to terms"):option.summary.refundable===false?t("تطبق قيود الاسترداد","Refund restrictions apply"):t("راجع الشروط","Review terms")}</p>
@@ -79,12 +80,11 @@ export function JourneyResults({offers,flight,route,input,knownAirports,edit,sel
   const group=groups.get(key);
   if(group)group.push(o);else groups.set(key,[o]);
  }
- const first=offers[0]?.summary;
  function reset(){setDirect(false);setFlex(false);setCap(100);setDepart(-1);setArrive(-1);setFast(false)}
  const controls=<><button aria-pressed={!fast} onClick={()=>setFast(false)}>{t("الأرخص","Cheapest")}</button>
  {flight&&<><button aria-pressed={fast} onClick={()=>setFast(true)}>{t("الأسرع","Fastest")}</button><button aria-pressed={direct} onClick={()=>setDirect(!direct)}>{t("مباشرة فقط","Direct only")}</button></>}
  <button aria-pressed={flex} onClick={()=>setFlex(!flex)}>{t("قابلة للاسترداد","Refundable")}</button></>;
- return <section className={"jet-results"+(flight?" jet-flight-results":"")}>
+ return <section className={"jet-results"+(flight?" jet-flight-results":" jet-hotel-results")}>
  <div className="jet-results-inner">
  {flight&&flightInput?<div className="jet-flight-heading">
  <div className="jet-results-hero"><div className="jet-results-hero-copy"><h1>{t("نتائج الرحلات","Flight results")}</h1>
@@ -92,12 +92,10 @@ export function JourneyResults({offers,flight,route,input,knownAirports,edit,sel
  <button onClick={()=>dialog.current?.showModal()}><SlidersHorizontal size={17} aria-hidden="true"/>{t("تصفية","Filter")}</button></div></div></div>
  <div className="jet-trip-summary"><div className="jet-trip-route"><AirportPoint code={flightInput.origin} name={airportName(flightInput.origin)}/><div className="jet-course"><RouteLine/></div><AirportPoint code={flightInput.destination} name={airportName(flightInput.destination)}/></div>
  <div className="jet-trip-meta"><span><CalendarDays size={15} aria-hidden="true"/><span>{dayText(flightInput.date,lang,!flightInput.returnDate||flightInput.returnDate.slice(0,4)!==flightInput.date.slice(0,4))}{flightInput.returnDate&&<> – {dayText(flightInput.returnDate,lang,true)}</>}</span></span><span className="jet-result-count">{sorted.length} {t("من","of")} {offers.length} {t("عرض","offers")}</span></div></div>
- </div>:<>
- <div className="jet-tools"><button onClick={edit}><ArrowLeft size={17}/>{t("تعديل البحث","Edit search")}</button><h1>{t("نتائج الفنادق","Hotel results")}</h1>
- <button onClick={()=>dialog.current?.showModal()}><SlidersHorizontal size={17}/>{t("تصفية","Filter")}</button></div>
- <div className="jet-route" dir="auto">{route}</div>
- <p>{sorted.length} {t("من","of")} {offers.length} {t("عرض","offers")} · {groups.size} {t("فندق","hotels")} {first&&<>· <bdi dir="ltr">{first.date}{first.endDate?" → "+first.endDate:""}</bdi></>}</p>
- </>}
+ </div>:<div className="jet-hotel-heading">
+ <div className="jet-results-hero"><div className="jet-results-hero-copy"><h1>{t("نتائج الفنادق","Hotel results")}</h1><div className="jet-tools"><button onClick={edit}><Pencil size={17}/>{t("تعديل البحث","Edit search")}</button><button onClick={()=>dialog.current?.showModal()}><SlidersHorizontal size={17}/>{t("تصفية","Filter")}</button></div></div></div>
+ <div className="jet-trip-summary"><h2 className="hotel-destination"><MapPin size={22}/><span dir="auto">{route}</span></h2>{input.kind==="hotels"&&<><StayDates start={input.date} end={input.checkout}/><div className="hotel-stay-occupancy"><span><BedDouble size={17}/>{input.rooms} {t("غرفة","rooms")}</span><span><UsersRound size={17}/>{input.adults+input.childrenAges.length} {t("نزيل","guests")}</span></div></>}<div className="jet-trip-meta"><span>{groups.size} {t("فندق","hotels")}</span><span className="jet-result-count">{sorted.length} {t("من","of")} {offers.length} {t("عرض","offers")}</span></div></div>
+ </div>}
  <div className="jet-chips">{controls}</div>
  {sorted.length?<div className="jet-grid">{Array.from(groups.values()).map(([o,...more],i)=><Fare item={o} more={more} select={select} best={!fast&&i===0} airportName={airportName} key={o.token}/>)}</div>:
  <div className="empty"><h3>{t("لم نجد عروضًا مطابقة","No matching offers")}</h3><button className="primary" onClick={offers.length?reset:edit}>{offers.length?t("مسح الفلاتر","Reset filters"):t("تعديل البحث","Edit search")}</button></div>}
