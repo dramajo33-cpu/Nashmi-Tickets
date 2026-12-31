@@ -1,3 +1,4 @@
+import {providerOperation,trackUsage} from "./usage";
 import {config} from "@/config/env";
 import {AppError} from "../../errors";
 export function isCancellationQuoteRead(path:string,method:string){
@@ -17,14 +18,17 @@ export async function provider(path:string,body?:unknown,options:{bookingHost?:b
  // Cancellation preview is read-only. Retry transient upstream errors only here;
  // NEVER retry a financial POST, hotel cancellation or booking submission.
  for(let attempt=1;attempt<=(quoteRead?3:1);attempt++){
+  const started=Date.now(),operation=providerOperation(path,method);
   try{
    r=await fetch(host+path,{method,headers:{"X-API-Key":s.NUITEE_API_KEY,accept:"application/json","Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body),cache:"no-store",signal:AbortSignal.timeout(quoteRead?15000:bookingWrite?120000:65000)});
   }catch{
+   await trackUsage(operation,null,Date.now()-started);
    if(!quoteRead)throw new AppError("PROVIDER_TIMEOUT",504);
    console.warn("flight_quote_transport_failure",attempt);
    if(attempt===3)throw new AppError("CANCELLATION_PROVIDER_UNAVAILABLE",503);
    await new Promise(resolve=>setTimeout(resolve,attempt*1000));continue;
   }
+  await trackUsage(operation,r.status,Date.now()-started);
   if(!quoteRead||!retryCancellationQuoteStatus(r.status))break;
   // Do not log provider messages or passenger data. Only record numeric status,
   // a documented-format error code and the read-only operation.

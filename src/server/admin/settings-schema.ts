@@ -4,8 +4,12 @@ const safeText=(max:number)=>z.string().trim().max(max).refine(v=>!/(\b(?:nuit[Ã
 export const contentPages=["about","contact","faq","terms","privacy","refund-policy","cookies"] as const;
 export const pageTextSchema=z.object({ar:safeText(12000),en:safeText(12000)}).refine(p=>!!p.ar===!!p.en);
 export const destinationSchema=z.object({code:z.string().regex(/^[A-Z]{3}$/),ar:safeText(70).min(1),en:safeText(70).min(1)});
+export const marginPercent=z.number().min(0).max(50).multipleOf(.01);
+export const serviceMarkupsSchema=z.object({flights:marginPercent.optional(),hotels:marginPercent.optional(),bags:marginPercent.optional(),seats:marginPercent.optional(),adventures:marginPercent.optional()});
+export type ServiceMarkups=z.infer<typeof serviceMarkupsSchema>;
 export const settingsSchema=z.object({
- markup:z.number().min(0).max(50).multipleOf(.01),
+ markup:marginPercent,
+ serviceMarkups:serviceMarkupsSchema.optional(),
  flights:z.boolean(),hotels:z.boolean(),adventures:z.literal(false),
  currencies:z.array(z.enum(currencies)).min(1).max(currencies.length).refine(v=>new Set(v).size===v.length),
  defaultCurrency:z.enum(currencies),defaultLanguage:z.enum(["ar","en"]),

@@ -11,3 +11,14 @@
 .ad-install-help{border:1px solid #dce1ef;background:#f2f4f7;color:#141948;border-radius:8px;padding:12px;font-size:12px;line-height:1.55;text-align:start}
 .ad-install-help p+p{margin-top:5px}
 .ad-sidebar .ad-install-app .ad-install-button{background:#ffffff14;border-color:#ffffff30;color:white}
+
+/* Finance and operational reporting */
+.ad-finance-net{background:var(--ad-bg,#f5f7fa);padding:12px;border-radius:10px;font-weight:700}
+.ad-finance-check{display:flex;align-items:center;gap:10px;padding:10px 0;font-size:13px}
+.ad-finance-check input{width:18px;height:18px;flex:none;accent-color:#b8860b}
+.ad-table-wrap{width:100%;min-width:0;overflow-x:auto;margin:8px 0 16px}
+.ad-table-wrap table.ad-table{display:table;min-width:540px;width:100%;border-collapse:collapse;font-size:12px}
+.ad-table-wrap th,.ad-table-wrap td{padding:10px 12px;text-align:start;border-bottom:1px solid var(--ad-border,#e6e9ef);white-space:nowrap}
+.ad-table-wrap th{background:#f2f4f7;color:#2f3bab;font-weight:700}
+.ad-table-wrap td .ad-money{font-size:12px}
+.ad-table-wrap h3{margin:8px 0}
