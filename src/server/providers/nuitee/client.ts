@@ -12,12 +12,13 @@ export async function provider(path:string,body?:unknown,options:{bookingHost?:b
  const host=options.bookingHost?"https://book.liteapi.travel/v3.0":"https://api.liteapi.travel/v3.0";
  const method=options.method??(body===undefined?"GET":"POST");
  const quoteRead=isCancellationQuoteRead(path,method);
+ const bookingWrite=method==="POST"&&(path==="/flights/bookings"||path==="/rates/book");
  let r:Response|undefined;
  // Cancellation preview is read-only. Retry transient upstream errors only here;
  // NEVER retry a financial POST, hotel cancellation or booking submission.
  for(let attempt=1;attempt<=(quoteRead?3:1);attempt++){
   try{
-   r=await fetch(host+path,{method,headers:{"X-API-Key":s.NUITEE_API_KEY,accept:"application/json","Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body),cache:"no-store",signal:AbortSignal.timeout(quoteRead?15000:65000)});
+   r=await fetch(host+path,{method,headers:{"X-API-Key":s.NUITEE_API_KEY,accept:"application/json","Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body),cache:"no-store",signal:AbortSignal.timeout(quoteRead?15000:bookingWrite?120000:65000)});
   }catch{
    if(!quoteRead)throw new AppError("PROVIDER_TIMEOUT",504);
    console.warn("flight_quote_transport_failure",attempt);
@@ -41,7 +42,7 @@ export async function provider(path:string,body?:unknown,options:{bookingHost?:b
   const reason=await r.json().catch(()=>null) as any;
   rejectFlight(path,r.status,reason);
  }
- if(!r.ok){console.warn("provider_error",r.status,path.split("/").slice(0,3).join("/"));throw new AppError(r.status===403||r.status===401?"SERVICE_UNAVAILABLE":r.status===429?"RATE_LIMIT":r.status===400||r.status===404||r.status===409?"OFFER_UNAVAILABLE":"PROVIDER_UNAVAILABLE",r.status===429?429:r.status>=500?502:409)}
+ if(!r.ok){console.warn("provider_error",r.status,bookingWrite?"booking_submit":path.split("/").slice(0,3).join("/"));throw new AppError(r.status===403||r.status===401?"SERVICE_UNAVAILABLE":r.status===429?"RATE_LIMIT":r.status===400||r.status===404||r.status===409?"OFFER_UNAVAILABLE":"PROVIDER_UNAVAILABLE",r.status===429?429:r.status>=500?502:409)}
  const j=await r.json();if(j.error&&flightCheckout)rejectFlight(path,r.status,j);if(j.error)throw new AppError("OFFER_UNAVAILABLE",409);
  return j;
 }

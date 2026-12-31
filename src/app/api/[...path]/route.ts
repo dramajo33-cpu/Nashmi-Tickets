@@ -37,7 +37,7 @@ async function dispatch(req:Request,context:{params:Promise<{path:string[]}>}){
    if(customer?.mode==="account")return customer.emailHash;
    if(await activeBookingAllowed(owner,bookingId))return undefined;
    if(customer)return customer.emailHash;
-   if(legacy){const b=await ownedBooking(bookingId,owner);if(b.createdAt.getTime()>Date.now()-86400000&&["AWAITING_CUSTOMER","VERIFYING"].includes(b.paymentStatus)){await grantActiveBooking(owner,bookingId);return undefined}}
+   if(legacy){const b=await ownedBooking(bookingId,owner);if(b.createdAt.getTime()>Date.now()-86400000&&["AWAITING_CUSTOMER","VERIFYING","PAYMENT_REVIEW"].includes(b.paymentStatus)){await grantActiveBooking(owner,bookingId);return undefined}}
    throw new AppError("AUTH_REQUIRED",401)
   }
   const email=z.string().trim().max(254).email().transform(s=>s.toLowerCase()),password=z.string().min(1).max(512),language=z.enum(["ar","en"]),code=z.string().regex(/^\d{6}$/);
