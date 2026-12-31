@@ -1,3 +1,5 @@
+import {segment} from "../providers/nuitee/flight-model";
+import {flightStops,itineraryKey} from "@/shared/flight";
 import type {OfferSummary,Segment} from "../providers/nuitee/types";
 import type {Money} from "../pricing/money";
 import {minor,round} from "../pricing/money";
@@ -23,7 +25,7 @@ export function currentSegments(raw:any):Segment[]|null{
   const carrierCode=text(x?.carrier?.marketingCode,3),number=text(String(x?.flight?.marketingNumber??""),10);
   if(!origin||!destination||!departure||!arrival||!["OUTBOUND","INBOUND"].includes(direction)||!/^[A-Z0-9]{2,3}$/.test(carrierCode)||!/^[0-9A-Z]{1,10}$/.test(number))return null;
   const minutes=Number(x?.duration?.minutes);
-  result.push({origin,destination,departure,arrival,direction,carrier:text(x?.carrier?.marketingName)||carrierCode,flight:carrierCode+number,minutes:Number.isFinite(minutes)&&minutes>=0?minutes:0,...(text(x?.segmentKey,100)?{segmentKey:text(x.segmentKey,100)}:{})});
+  result.push({...segment(x),origin,destination,departure,arrival,direction,carrier:text(x?.carrier?.marketingName)||carrierCode,flight:carrierCode+number,minutes:Number.isFinite(minutes)&&minutes>=0?minutes:0,...(text(x?.segmentKey,100)?{segmentKey:text(x.segmentKey,100)}:{})});
  }
  if(!result.some(s=>s.direction==="OUTBOUND"))return null;
  return result;
@@ -33,7 +35,7 @@ export function flightChanges(summary:StoredBookingSummary,record:any){
  if(!segments||summary.segments?.some(s=>s.direction==="INBOUND")&&!segments.some(s=>s.direction==="INBOUND"))return null;
  // Preserve quoted price, baggage, financials and all other original purchase facts.
  const outbound=segments.filter(s=>s.direction==="OUTBOUND"),inbound=segments.filter(s=>s.direction==="INBOUND");
- const patch:Partial<StoredBookingSummary>={segments,subtitle:outbound[0].origin+" → "+outbound.at(-1)!.destination,date:outbound[0].departure.slice(0,10),title:outbound[0].carrier,minutes:outbound.reduce((n,s)=>n+s.minutes,0),stops:Math.max(0,outbound.length-1)};
+ const patch:Partial<StoredBookingSummary>={segments,subtitle:outbound[0].origin+" → "+outbound.at(-1)!.destination,date:outbound[0].departure.slice(0,10),title:outbound[0].carrier,minutes:typeof record?.journey?.totalDuration?.minutes==="number"&&Number.isFinite(record.journey.totalDuration.minutes)&&record.journey.totalDuration.minutes>0?record.journey.totalDuration.minutes:itineraryKey({...summary,segments})===itineraryKey(summary)?summary.minutes:undefined,stops:flightStops(segments)};
  if(inbound.length)patch.endDate=inbound[0].departure.slice(0,10);
  else if(summary.endDate)patch.endDate=undefined;
  return patch;

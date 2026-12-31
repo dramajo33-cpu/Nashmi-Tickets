@@ -3,6 +3,7 @@ import {useState,useRef} from "react";
 import {ArrowLeft,ArrowRight,Pencil,Luggage,Plane,SlidersHorizontal,X,Hotel,Ticket,CalendarDays,Sun,Moon,MapPin,BedDouble,UsersRound,Utensils} from "lucide-react";
 import {HOTEL_PAGE_SIZE} from "@/shared/hotel";
 import {HotelPhoto,HotelRating,StayDates} from "./HotelDetails";
+import {flightCarriers,offerExpired} from "@/shared/flight";
 import {allowanceText,bagLabel} from "./FlightDetails";
 import {usePreferences} from "./Preferences";
 import {cityDisplay,type AirportLocation} from "@/shared/destinations";
@@ -31,7 +32,7 @@ function Leg({list,label,airportName}:{list:Segment[];label:string;airportName:A
  <span className="jet-leg-label">{label}</span>
  <div className="jet-leg">
  <AirportPoint code={a.origin} name={airportName(a.origin)} time={a.departure.slice(11,16)} date={dayText(a.departure,lang)}/>
- <div className="jet-course"><small dir={duration>0?"ltr":"auto"}>{duration>0?Math.floor(duration/60)+"h "+duration%60+"m":t("مع توقف","Connecting")}</small><RouteLine/><small>{list.length===1?t("مباشرة","Nonstop"):t("توقف","Stop")+": "+list.slice(1).map(s=>s.origin).join(" · ")}</small></div>
+ <div className="jet-course"><small dir={duration>0?"ltr":"auto"}>{duration>0?Math.floor(duration/60)+"h "+duration%60+"m":t("مع توقف","Connecting")}</small><RouteLine/><small>{list.length===1&&!list[0].stopCount?t("مباشرة","Nonstop"):t("توقف","Stop")+": "+(list.slice(1).map(s=>s.origin).join(" · ")||String(list[0].stopCount??0))}</small></div>
  <AirportPoint code={z.destination} name={airportName(z.destination)} time={z.arrival.slice(11,16)} date={dayText(z.arrival,lang)}/>
  </div></div>
 }
@@ -45,13 +46,13 @@ function Fare({item,select,best,more,airportName}:{item:Offer;select:(o:Offer)=>
  {best&&<small>{t("الأرخص","Lowest price")}</small>}</header>
  {flight?legs(o).map((list,i)=><Leg key={i} list={list} label={i===0?t("الذهاب","Outbound"):t("العودة","Return")} airportName={airportName}/>):<><HotelRating summary={o}/>{(o.hotelAddress||o.hotelCity)&&<p className="hotel-result-location"><MapPin size={16}/><span dir="auto">{o.hotelAddress||o.hotelCity}</span></p>}<div className="hotel-result-room"><BedDouble size={19}/><strong dir="auto">{o.subtitle||t("عرض الإقامة","Stay offer")}</strong></div>{o.board&&<p className="hotel-result-board"><Utensils size={16}/><span dir="auto">{o.board}</span></p>}
  {o.fees?.filter(f=>f.included!==true).map((fee,i)=><small key={i}>{fee.included===false?t("رسوم إضافية في الفندق","Additional property fee"):t("رسوم لم يتأكد شمولها","Fee inclusion not confirmed")} {fee.amount} {fee.currency}</small>)}</>}
- {flight?<div className="jet-ticket-meta">
+ {flight?<div className="jet-ticket-meta">{o.fare?.family&&<small dir="auto">{t("فئة السعر","Fare family")}: {o.fare.family}</small>}{o.segments?.some(s=>s.operatingCarrier&&s.operatingCarrier!==s.carrier)&&<small>{t("تشغيل","Operated by")}: <bdi>{[...new Set(o.segments.map(s=>s.operatingCarrier).filter(Boolean))].join(" · ")}</bdi></small>}{o.offerExpiresAt&&<small>{t("صالح حتى","Valid until")} <bdi>{new Date(o.offerExpiresAt).toLocaleTimeString(lang==="ar"?"ar":"en-GB",{hour:"2-digit",minute:"2-digit"})}</bdi></small>}
  {!!o.baggage?.length&&<div className="jet-bags"><Luggage size={14}/>{Array.from(new Set(o.baggage.map(b=>bagLabel(b.type,t)+" · "+allowanceText(b,t)))).join(" / ")}</div>}
  <small className="jet-policy"><Ticket size={15}/>{o.refundable===true?t("قابل للاسترداد وفق الشروط","Refundable subject to terms"):o.refundable===false?t("تطبق قيود الاسترداد","Refund restrictions apply"):t("راجع شروط السعر","Review fare conditions")}</small>
  </div>:<small className="jet-policy"><Ticket size={15}/>{o.refundable===true?t("قابل للاسترداد وفق الشروط","Refundable subject to terms"):o.refundable===false?t("تطبق قيود الاسترداد","Refund restrictions apply"):t("راجع شروط السعر","Review fare conditions")}</small>}
  </div>
  <div className="jet-ticket-foot"><div><small>{t("السعر الإجمالي","Total price")}</small><b>{format(o.price)}</b></div>
- <button className="primary" onClick={()=>select(item)}>{flight?t("عرض تفاصيل الرحلة","View flight details"):t("عرض الفندق والغرف","View hotel & rooms")}{flight&&(lang==="ar"?<ArrowLeft size={17} aria-hidden="true"/>:<ArrowRight size={17} aria-hidden="true"/>)}</button></div>
+ <button className="primary" disabled={flight&&offerExpired(o.offerExpiresAt)} onClick={()=>select(item)}>{flight&&offerExpired(o.offerExpiresAt)?t("انتهت صلاحية العرض","Offer expired"):flight?t("عرض تفاصيل الرحلة","View flight details"):t("عرض الفندق والغرف","View hotel & rooms")}{flight&&(lang==="ar"?<ArrowLeft size={17} aria-hidden="true"/>:<ArrowRight size={17} aria-hidden="true"/>)}</button></div>
  {more.length>0&&<details className="jet-rooms"><summary>{t("بقية عروض الفندق","Other room offers")} ({more.length})</summary>
  {more.map(option=><div key={option.token}>
  <strong dir="auto">{option.summary.subtitle}</strong><p>{option.summary.board} · {option.summary.refundable===true?t("قابل للاسترداد وفق الشروط","Refundable subject to terms"):option.summary.refundable===false?t("تطبق قيود الاسترداد","Refund restrictions apply"):t("راجع الشروط","Review terms")}</p>
@@ -64,6 +65,7 @@ export function JourneyResults({offers,flight,route,input,knownAirports,edit,sel
  const {format,t,lang,settings}=usePreferences(),dialog=useRef<HTMLDialogElement>(null);
  const airportName:AirportName=code=>{const a=knownAirports[code];return a?cityDisplay(a.city||a.name,lang):settings.destinations.find(d=>d.code===code)?.[lang]};
  const flightInput=input.kind==="flights"?input:null;
+ const [airline,setAirline]=useState(""),[maxDuration,setMaxDuration]=useState(0);const airlines=[...new Set(offers.flatMap(o=>flightCarriers(o.summary)))].sort();
  const [fast,setFast]=useState(false),[direct,setDirect]=useState(false),[flex,setFlex]=useState(false);
  const [hotelSort,setHotelSort]=useState<"price"|"rating">("price"),[stars,setStars]=useState(0),[rating,setRating]=useState(0),[amenity,setAmenity]=useState(""),[meal,setMeal]=useState("");
  const amenities=Array.from(new Set([...(amenity?[amenity]:[]),...offers.flatMap(o=>o.summary.hotelAmenities??[])])).sort().slice(0,40);
@@ -74,7 +76,7 @@ export function JourneyResults({offers,flight,route,input,knownAirports,edit,sel
  const period=(time:string|undefined)=>Math.floor(Number(time?.slice(11,13))/6);
  const sorted=offers.filter(({summary:s})=>{
   const first=legs(s)[0];
-  return (flight||(!stars||(s.stars??0)>=stars)&&(!rating||(s.rating??0)>=rating)&&(!amenity||s.hotelAmenities?.includes(amenity))&&(!meal||s.board===meal))&&s.price.amount<=limit&&(!flex||s.refundable===true)&&(!direct||s.stops===0)&&
+  return (!flight||(!airline||flightCarriers(s).includes(airline))&&(!maxDuration||s.minutes!==undefined&&s.minutes>0&&s.minutes<=maxDuration))&&(flight||(!stars||(s.stars??0)>=stars)&&(!rating||(s.rating??0)>=rating)&&(!amenity||s.hotelAmenities?.includes(amenity))&&(!meal||s.board===meal))&&s.price.amount<=limit&&(!flex||s.refundable===true)&&(!direct||s.stops===0)&&
     (depart<0||period(first?.[0]?.departure)===depart)&&(arrive<0||period(first?.at(-1)?.arrival)===arrive);
  }).sort(({summary:a},{summary:b})=>flight&&fast?(a.minutes??Infinity)-(b.minutes??Infinity):!flight&&hotelSort==="rating"?(b.rating??0)-(a.rating??0)||a.price.amount-b.price.amount:a.price.amount-b.price.amount);
  // Group by supplier property ID only, retaining the exact token for each room rate.
@@ -84,7 +86,7 @@ export function JourneyResults({offers,flight,route,input,knownAirports,edit,sel
   const group=groups.get(key);
   if(group)group.push(o);else groups.set(key,[o]);
  }
- function reset(){setDirect(false);setFlex(false);setCap(100);setDepart(-1);setArrive(-1);setFast(false);setStars(0);setRating(0);setAmenity("");setMeal("");setHotelSort("price")}
+ function reset(){setAirline("");setMaxDuration(0);setDirect(false);setFlex(false);setCap(100);setDepart(-1);setArrive(-1);setFast(false);setStars(0);setRating(0);setAmenity("");setMeal("");setHotelSort("price")}
  const controls=<><button aria-pressed={flight?!fast:hotelSort==="price"} onClick={()=>{setFast(false);setHotelSort("price")}}>{t("الأرخص","Cheapest")}</button>
  {!flight&&<button aria-pressed={hotelSort==="rating"} onClick={()=>setHotelSort("rating")}>{t("الأعلى تقييمًا","Top rated")}</button>}{flight&&<><button aria-pressed={fast} onClick={()=>setFast(true)}>{t("الأسرع","Fastest")}</button><button aria-pressed={direct} onClick={()=>setDirect(!direct)}>{t("مباشرة فقط","Direct only")}</button></>}
  <button aria-pressed={flex} onClick={()=>setFlex(!flex)}>{t("قابلة للاسترداد","Refundable")}</button></>;
@@ -108,7 +110,7 @@ export function JourneyResults({offers,flight,route,input,knownAirports,edit,sel
  <dialog ref={dialog} className="jet-filter" aria-label={t("تصفية النتائج","Filter results")}>
  <div className="jet-tools"><button onClick={reset}>{t("إعادة ضبط","Reset")}</button><h2>{t("تصفية النتائج","Filter results")}</h2><button aria-label={t("إغلاق","Close")} onClick={()=>dialog.current?.close()}><X size={20}/></button></div>
  {hi>lo&&<label>{t("الحد الأعلى للسعر","Maximum price")} <b>{format({...offers[0].summary.price,amount:limit})}</b><input type="range" min="0" max="100" value={cap} onChange={e=>setCap(+e.target.value)}/></label>}
- {flight&&[depart,arrive].map((current,i)=><fieldset key={i}><legend><CalendarDays size={16}/> {i?t("وصول الذهاب","Outbound arrival"):t("إقلاع الذهاب","Outbound departure")}</legend>
+ {flight&&<div className="hotel-filter-fields"><label>{t("شركة الطيران","Airline")}<select value={airline} onChange={e=>setAirline(e.target.value)}><option value="">{t("الكل","Any")}</option>{airlines.map(a=><option key={a}>{a}</option>)}</select></label><label>{t("أقصى مدة إجمالية","Maximum total duration")}<select value={maxDuration} onChange={e=>setMaxDuration(+e.target.value)}>{[0,360,720,1440,2880].map(n=><option value={n} key={n}>{n?n/60+" "+t("ساعة","h"):t("الكل","Any")}</option>)}</select></label></div>}{flight&&[depart,arrive].map((current,i)=><fieldset key={i}><legend><CalendarDays size={16}/> {i?t("وصول الذهاب","Outbound arrival"):t("إقلاع الذهاب","Outbound departure")}</legend>
  {[-1,0,1,2,3].map(v=><button key={v} aria-pressed={v===current} onClick={()=>i?setArrive(v):setDepart(v)}>{v===-1?t("أي وقت","Any time"):<>{v===0||v===3?<Moon size={14}/>:<Sun size={14}/>} <bdi dir="ltr">{String(v*6).padStart(2,"0")}:00 – {String(v*6+5).padStart(2,"0")}:59</bdi></>}</button>)}</fieldset>)}
  {!flight&&<div className="hotel-filter-fields"><label>{t("عدد النجوم الأدنى","Minimum stars")}<select value={stars} onChange={e=>setStars(+e.target.value)}>{[0,1,2,3,4,5].map(n=><option key={n} value={n}>{n?n+" ★":t("الكل","Any")}</option>)}</select></label><label>{t("تقييم النزلاء الأدنى","Minimum guest rating")}<select value={rating} onChange={e=>setRating(+e.target.value)}>{[0,6,7,8,9].map(n=><option key={n} value={n}>{n?n+" / 10":t("الكل","Any")}</option>)}</select></label>{amenities.length>0&&<label>{t("مرافق الفندق","Property amenities")}<select value={amenity} onChange={e=>setAmenity(e.target.value)}><option value="">{t("الكل","Any")}</option>{amenities.map(a=><option key={a}>{a}</option>)}</select></label>}{meals.length>0&&<label>{t("الوجبات","Meal plan")}<select value={meal} onChange={e=>setMeal(e.target.value)}><option value="">{t("الكل","Any")}</option>{meals.map(a=><option key={a}>{a}</option>)}</select></label>}</div>}
  <div className="jet-chips">{controls}</div>

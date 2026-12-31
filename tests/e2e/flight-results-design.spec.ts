@@ -4,7 +4,7 @@ const outbound:Segment={origin:"AMM",destination:"IST",departure:"2027-01-13T07:
 const inbound:Segment={origin:"IST",destination:"AMM",departure:"2027-01-20T19:20:00+03:00",arrival:"2027-01-20T21:38:00+03:00",carrier:"ND",flight:"102",direction:"INBOUND",minutes:138};
 const offers:Offer[]=[
  {token:"test-cheap-token",summary:{kind:"flights",title:"ND",subtitle:"AMM → IST",date:"2027-01-13",endDate:"2027-01-20",price:{amount:194.925,currency:"JOD"},refundable:false,stops:0,minutes:276,segments:[outbound,inbound],baggage:[{type:"personal",pieces:1,weight:5}]}},
- {token:"test-fast-token",summary:{kind:"flights",title:"Fast carrier",subtitle:"AMM → IST",date:"2027-01-13",endDate:"2027-01-20",price:{amount:223,currency:"JOD"},refundable:true,stops:0,minutes:200,segments:[{...outbound,minutes:100},{...inbound,minutes:100}],baggage:[]}},
+ {token:"test-fast-token",summary:{kind:"flights",title:"Fast carrier",subtitle:"AMM → IST",date:"2027-01-13",endDate:"2027-01-20",price:{amount:223,currency:"JOD"},refundable:true,stops:0,minutes:200,segments:[{...outbound,minutes:100,operatingCarrier:"Fast operator"},{...inbound,minutes:100,operatingCarrier:"Fast operator"}],baggage:[]}},
  {token:"test-connect-token",summary:{kind:"flights",title:"Connection carrier",subtitle:"AMM → IST",date:"2027-01-13",endDate:"2027-01-20",price:{amount:244,currency:"JOD"},refundable:true,stops:1,minutes:380,segments:[{...outbound,destination:"DOH",arrival:"2027-01-13T09:00:00+03:00"},{...outbound,origin:"DOH",departure:"2027-01-13T11:00:00+03:00",arrival:"2027-01-13T14:00:00+03:00"},inbound]}}
 ];
 async function mock(page:Page){
@@ -72,4 +72,19 @@ test("sorting, filters, exact selection, one-way and hotel results remain functi
  await page.locator(".jet-results-hero").getByRole("button",{name:"تعديل البحث",exact:true}).click();
  await expect(page.getByRole("button",{name:"ذهاب فقط",exact:true})).toHaveClass("current");await page.locator(".service-tabs").getByRole("button",{name:"الفنادق",exact:true}).click();
  await page.getByRole("button",{name:"ابحث عن الفنادق",exact:true}).click();await expect(page.locator(".jet-stay")).toHaveCount(1);await expect(page.locator(".jet-flight-heading")).toHaveCount(0);
+});
+
+test("Phase 05 airline and duration filters use returned offer data",async({page})=>{
+ await mock(page);await page.goto("/");await page.getByRole("button",{name:"ابحث عن الرحلات",exact:true}).click();
+ await page.locator(".jet-results-hero").getByRole("button",{name:"تصفية",exact:true}).click();
+ const dialog=page.locator(".jet-filter");
+ await dialog.getByLabel("شركة الطيران").selectOption("Fast operator");
+ await dialog.getByRole("button",{name:"عرض النتائج (1)"}).click();
+ await expect(page.locator(".jet-flight-ticket")).toHaveCount(1);
+ await expect(page.locator(".jet-flight-ticket")).toContainText("Fast operator");
+ await page.locator(".jet-results-hero").getByRole("button",{name:"تصفية",exact:true}).click();
+ await dialog.getByRole("button",{name:"إعادة ضبط"}).click();
+ await dialog.getByLabel("أقصى مدة إجمالية").selectOption("360");
+ await dialog.getByRole("button",{name:"عرض النتائج (2)"}).click();
+ await expect(page.locator(".jet-flight-ticket")).toHaveCount(2);
 });

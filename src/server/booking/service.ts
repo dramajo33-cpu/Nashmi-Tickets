@@ -1,3 +1,5 @@
+import {verifiedFlightDetails} from "../providers/nuitee/flight-model";
+import {itineraryKey,fareSignature} from "@/shared/flight";
 import {hotelOccupancies} from "@/shared/hotel";
 import {hotelDetails,hotelRoomRates,hotelHeadline} from "../providers/nuitee/hotel-model";
 import {inspectPayment,validPublishableKey,intentId,type PaymentCheck} from "./payment-verification";
@@ -16,7 +18,7 @@ import {AppError} from "../errors";
 import {hash,seal,unseal} from "../security/session";
 import {bookingNotification,type ReceiptDetails} from "../email/send";
 import {provider} from "../providers/nuitee/client";
-import {flightPrice,money,policy,hotelFees,readOffer,normalizeBaggage,segment} from "../providers/nuitee/search";
+import {flightPrice,money,policy,hotelFees,readOffer} from "../providers/nuitee/search";
 import type {CheckoutInput} from "../providers/nuitee/validation";
 import type {OfferSummary,StoredOffer} from "../providers/nuitee/types";
 import {sameMoney,round} from "../pricing/money";
@@ -56,11 +58,11 @@ export async function verifyOffer(token:string,owner:string){
   return {summary:{...o.summary,...extra},verified:false};
  }
  const r=data(await provider("/flights/verify",{offerId:o.providerOfferId}));
- const price=flightPrice(r?.journey);
- const summary:OfferSummary={...o.summary,price,passportRequired:requiresPassport(r?.journey?.bookingRequirements),baggage:normalizeBaggage(r?.journey?.baggage?.included)??o.summary.baggage,segments:Array.isArray(r?.journey?.segments)&&r.journey.segments.length?r.journey.segments.map(segment):o.summary.segments,refundable:typeof r?.journey?.terms?.refundable==="boolean"?r.journey.terms.refundable:o.summary.refundable};
+ const price=flightPrice(r?.journey);if(price.currency!=="USD")throw new AppError("PRICE_UNAVAILABLE",409);
+ const summary:OfferSummary={...o.summary,price,...verifiedFlightDetails(o.summary,r?.journey),passportRequired:requiresPassport(r?.journey?.bookingRequirements)};
  const exp=Date.parse(r?.journey?.expiration??"");
  const renewed:StoredOffer={...o,summary,expires:Number.isFinite(exp)?Math.min(exp,Date.now()+9*60_000):o.expires};
- return {summary,verified:true,offerToken:await seal(renewed),changed:!sameMoney(price,o.summary.price)||r?.changes?.fareChanged===true||r?.changes?.cabinChanged===true}
+ return {summary,verified:true,offerToken:await seal(renewed),changed:itineraryKey(summary)!==itineraryKey(o.summary)||fareSignature(summary)!==fareSignature(o.summary)||!sameMoney(price,o.summary.price)||r?.changes?.fareChanged===true||r?.changes?.cabinChanged===true}
 }
 function validParty(o:StoredOffer,input:CheckoutInput){
  const s=o.input;
@@ -99,9 +101,9 @@ export async function prebook(input:CheckoutInput,owner:string){
  try{
   let r:any;
   if(o.summary.kind==="flights"){
-   const verify=data(await provider("/flights/verify",{offerId:o.providerOfferId}));const verified=flightPrice(verify?.journey);
+   const verify=data(await provider("/flights/verify",{offerId:o.providerOfferId}));const verified=flightPrice(verify?.journey);const latest={...o.summary,...verifiedFlightDetails(o.summary,verify?.journey),price:verified};
    if(requiresPassport(verify?.journey?.bookingRequirements)&&input.passengers.some(p=>!p.documentNumber))throw new AppError("PASSPORT_REQUIRED",409);
-   if(!sameMoney(verified,o.summary.price)||verify?.changes?.fareChanged||verify?.changes?.cabinChanged){await patch(id,{status:"PRICE_CHANGED",encryptedDetails:null});throw new AppError("PRICE_CHANGED",409)}
+   if(itineraryKey(latest)!==itineraryKey(o.summary)||fareSignature(latest)!==fareSignature(o.summary)||!sameMoney(verified,o.summary.price)||verify?.changes?.fareChanged||verify?.changes?.cabinChanged){await patch(id,{status:"PRICE_CHANGED",encryptedDetails:null});throw new AppError("PRICE_CHANGED",409)}
    r=data(await provider("/flights/prebooks",{offerId:o.providerOfferId,usePaymentSdk:true,contact:{...input.contact,phoneCountryCode:input.contact.phoneCountryCode.replace(/^\+/,"")},passengers:[...input.passengers].sort((a,b)=>a.passengerType-b.passengerType)}));
   } else r=data(await provider("/rates/prebook",{offerId:o.providerOfferId,usePaymentSdk:true},{bookingHost:true}));
   if(!r?.prebookId||!r.transactionId||!r.secretKey)throw new AppError("PAYMENT_UNAVAILABLE",409);
@@ -117,7 +119,7 @@ export async function prebook(input:CheckoutInput,owner:string){
   const catalogExpiry=Date.parse(r.servicesAttachable?.expiresAt??"");
   const ancillaries:ExtraState|undefined=flight?{options:readCatalog(r.servicesAttachable,price.currency,randomUUID),passengerTypes:[...input.passengers].sort((a,b)=>a.passengerType-b.passengerType).map(p=>p.passengerType),selected:[],version:extrasVersion,expiresAt:Number.isFinite(catalogExpiry)?catalogExpiry:undefined}:undefined;
   const b=await patch(id,{encryptedDetails:await seal({contact:input.contact,guests:input.guests,passengers:input.passengers.map(({firstName,lastName})=>({firstName,lastName})),language:input.language,inputHash,ancillaries,paymentPublishableKey:validPublishableKey(r.publishableKey,config().sandbox)?r.publishableKey:undefined} satisfies Details),prebookId:r.prebookId,transactionId:r.transactionId,paymentSecret:await seal(r.secretKey),price:String(price.amount),currency:price.currency,summary,status:flight?"EXTRAS_PENDING":"PAYMENT_PENDING",paymentStatus:flight?"NONE":"READY",expiresAt:new Date(Number.isFinite(expiry)?Math.min(expiry,Date.now()+9*60000):Date.now()+9*60000)});
-  return {...(flight?await extrasView(b):paymentView(b)),changed:!sameMoney(price,o.summary.price)||r.cancellationChanged===true||r.boardChanged===true||o.summary.kind==="hotels"&&JSON.stringify([summary.policy,summary.fees,summary.subtitle,summary.board])!==JSON.stringify([o.summary.policy,o.summary.fees,o.summary.subtitle,o.summary.board])};
+  return {...(flight?await extrasView(b):paymentView(b)),changed:itineraryKey(summary)!==itineraryKey(o.summary)||fareSignature(summary)!==fareSignature(o.summary)||!sameMoney(price,o.summary.price)||r.cancellationChanged===true||r.boardChanged===true||o.summary.kind==="hotels"&&JSON.stringify([summary.policy,summary.fees,summary.subtitle,summary.board])!==JSON.stringify([o.summary.policy,o.summary.fees,o.summary.subtitle,o.summary.board])};
  }catch(e){const [current]=await db().select().from(bookings).where(eq(bookings.id,id));if(current?.status==="PREBOOKING")await patch(id,{status:"PREBOOK_FAILED",encryptedDetails:null});throw e}
 }
 function paymentView(row:Row){if(!row.expiresAt||row.expiresAt.getTime()<Date.now())throw new AppError("OFFER_UNAVAILABLE",409);return {booking:publicBooking(row),paymentReady:true}}
