@@ -977,3 +977,22 @@
 @media(max-width:760px){
  .nt-storefront .account-dropdown{position:fixed;top:74px;inset-inline:12px;width:auto;max-height:calc(100dvh - 96px);overflow:auto}
 }
+
+/* Phase 06: booking management and service requests, existing theme tokens. */
+.nt-storefront .nt-booking-filters{display:flex;flex-wrap:wrap;gap:8px;width:100%;margin:0 0 12px}
+.nt-storefront .nt-booking-filters button{display:flex;align-items:center;justify-content:center;gap:8px;flex:1 1 98px;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:11px;background:var(--surface);color:var(--ink);font-weight:700;font-size:13px}
+.nt-storefront .nt-booking-filters button[aria-pressed=true]{background:#141948;color:#fff;border-color:#141948}
+.nt-storefront .nt-booking-filters button b{font-size:12px;padding:1px 6px;border-radius:20px;background:#febf02;color:#141948}
+.nt-storefront .nt-booking-service{width:100%;min-width:0;display:grid;gap:10px}
+.nt-storefront .nt-service-body{display:grid;gap:12px;min-width:0}
+.nt-storefront .nt-service-section{display:grid;gap:10px;border:1px solid var(--bk-line,var(--line));border-radius:14px;padding:14px;background:var(--bk-panel,var(--surface));min-width:0}
+.nt-storefront .nt-service-section h3{display:flex;align-items:center;gap:8px;font-size:16px}
+.nt-storefront .nt-service-section h3 svg{color:#d39c00}
+.nt-storefront .nt-service-section textarea,.ad-root .ad-field textarea{font:inherit;width:100%;border:1px solid var(--line,#c9cdd5);border-radius:8px;padding:10px;min-height:94px;resize:vertical;background:var(--surface);color:inherit}
+.nt-storefront .nt-service-section ul{padding-inline-start:24px;margin:0}
+.nt-storefront .nt-itinerary-row,.nt-storefront .nt-service-request{display:grid;gap:6px;padding:10px;border:1px solid var(--bk-line,var(--line));border-radius:10px;min-width:0;overflow-wrap:anywhere}
+.nt-storefront .nt-service-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.nt-storefront .nt-service-status{border-radius:20px;padding:3px 9px;background:#febf02;color:#141948;font-size:12px;font-weight:700}
+.nt-storefront .nt-service-response,.ad-root .nt-admin-service-response{padding:10px;margin-top:5px;border-inline-start:3px solid #febf02;background:var(--bk-soft,var(--surface));border-radius:8px}
+.nt-storefront .nt-service-request p,.nt-service-text{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:420px){.nt-storefront .nt-service-section{padding:12px}.nt-storefront .nt-booking-filters button{flex-basis:84px}}

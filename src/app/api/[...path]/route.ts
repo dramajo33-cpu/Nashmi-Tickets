@@ -1,3 +1,4 @@
+import {customerServiceDetails,createServiceRequest,createServiceRequestSchema} from "@/server/booking/service-requests";
 import {hotelInvoice} from "@/server/booking/hotel-invoice";
 import {customerIdentity,signupStart,signupConfirm,loginCustomer,resetStart,resetFinish,changePassword,logoutCustomer,getCustomerProfile,saveCustomerProfile,emailChangeStart,emailChangeVerify,emailChangeConfirm} from "@/server/security/accounts";
 import {withConfirmationEmail,withBookingConfirmationEmail} from "@/server/email/confirmation-status";
@@ -77,6 +78,9 @@ async function dispatch(req:Request,context:{params:Promise<{path:string[]}>}){
   if(path==="finalize"&&m==="POST"){const {bookingId}=parse(z.object({bookingId:id}),await input(req));return ok(await withBookingConfirmationEmail(await finalize(bookingId,owner,await scope(bookingId,true))))}
   if(path==="bookings"&&m==="GET")return ok({bookings:await withConfirmationEmail(await listBookings(owner,customer?.emailHash))});
   if(path==="hotel-invoice"&&m==="GET"){await limit("hotel-invoice:"+owner,6,60);const bookingId=parse(id,new URL(req.url).searchParams.get("id"));return await hotelInvoice(await ownedBooking(bookingId,owner,await scope(bookingId)))}
+  // Service centre requires a verified email, never the temporary guest checkout grant.
+  if(path==="booking-service"&&m==="GET"){if(!customer)throw new AppError("AUTH_REQUIRED",401);await limit("service-read:"+customer.emailHash,20,60);return ok(await customerServiceDetails(parse(id,new URL(req.url).searchParams.get("id")),customer.emailHash))}
+  if(path==="booking-service"&&m==="POST"){if(!customer)throw new AppError("AUTH_REQUIRED",401);await limit("service-create:"+customer.emailHash,6,300);return ok(await createServiceRequest(parse(createServiceRequestSchema,await input(req)),customer.emailHash))}
   if(path==="booking-checkin"&&m==="GET"){const bookingId=parse(id,new URL(req.url).searchParams.get("id"));return ok(await privateCheckin(await ownedBooking(bookingId,owner,await scope(bookingId))))}
   if(path==="booking"&&m==="GET"){const bookingId=parse(id,new URL(req.url).searchParams.get("id"));return ok(await withBookingConfirmationEmail(publicBooking(await ownedBooking(bookingId,owner,await scope(bookingId)))))}
   if(path==="refresh"&&m==="POST"){const {bookingId}=parse(z.object({bookingId:id}),await input(req));return ok(await withBookingConfirmationEmail(await refresh(bookingId,owner,await scope(bookingId))))}

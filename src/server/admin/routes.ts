@@ -1,3 +1,5 @@
+import {adminServiceQueue,adminServiceDetail,updateServiceRequest,updateServiceRequestSchema} from "../booking/service-requests";
+import {requestStatuses} from "@/shared/booking-center";
 import {z} from "zod";
 import {eq} from "drizzle-orm";
 import {db} from "@/database/db";
@@ -26,6 +28,9 @@ export async function adminRoute(req:Request,path:string,owner:string){
  const page=()=>parse(pageSchema,q.get("page")??undefined),query=()=>parse(listQuerySchema,Object.fromEntries(q));
  if(path==="admin/me"&&m==="GET")return ok({...actor,permissions:permissions(actor.role),environment:config().sandbox?"sandbox":"production"});
  if(path==="admin/dashboard"&&m==="GET"){need("overview");const d=await overview();return ok({...d,recent:can(actor.role,"bookings")?d.recent:[]})}
+ if(path==="admin/service-requests"&&m==="GET"){need("operations");return ok(await adminServiceQueue(page(),parse(z.enum(requestStatuses).optional(),q.get("status")??undefined)))}
+ if(path==="admin/service-request"&&m==="GET"){need("operations");const requestId=parse(id,q.get("id"));const result=await adminServiceDetail(requestId);await audit(actor.id,"service.viewed",requestId);return ok(result)}
+ if(path==="admin/service-request"&&m==="POST"){need("operations");await limit("admin-service:"+actor.id,20,60);const b=parse(updateServiceRequestSchema,await body(req));const result=await updateServiceRequest(b,actor.id);await audit(actor.id,"service.updated",b.id,{status:b.status,version:result.version});return ok(result)}
  if(path==="admin/bookings"&&m==="GET"){need("bookings");return ok(await listAdminBookings(query()))}
  if(path==="admin/booking"&&m==="GET"){need("bookings");return ok(await bookingDetail(parse(id,q.get("id")),actor))}
  if(path==="admin/customers"&&m==="GET"){need("customers");return ok(await customers(page()))}
