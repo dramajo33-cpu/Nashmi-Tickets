@@ -586,3 +586,52 @@
 .seat-selected{margin:0 7px 7px;background:var(--a-soft);border:1px solid var(--a-line);border-radius:10px;font-weight:700}
 .seat-selected svg{color:var(--a-gold);flex-shrink:0}
 @media(max-width:760px){.flight-addons-content .seat-traveller{padding:5px}.aircraft-seat-map{padding:3px}.seat-list:focus-visible{outline:2px solid var(--a-gold)}}
+
+/* Payment: the surrounding checkout UI is ours; the embedded provider form remains official. */
+.nt-storefront .checkout-modal.checkout-payment,.payment-polished{
+ --pay-bg:#f3f5fa;--pay-panel:#fff;--pay-ink:#141948;--pay-muted:#535e78;--pay-line:#cbd2e7;--pay-accent:#865b00;--pay-gold:#ffc400;
+}
+[data-theme=dark] .nt-storefront .checkout-modal.checkout-payment,[data-theme=dark] .payment-polished{
+ --pay-bg:#10163c;--pay-panel:#1c2453;--pay-ink:#f7f8ff;--pay-muted:#c6cdef;--pay-line:#53629c;--pay-accent:#ffc400;
+}
+.nt-storefront .checkout-modal.checkout-payment{background:var(--pay-bg);color:var(--pay-ink);padding:16px 20px;gap:12px}
+.nt-storefront .checkout-payment .modal-header{position:relative;isolation:isolate;overflow:hidden;border:1px solid #5965ad;border-radius:20px;margin:0;padding:17px 15px;min-height:clamp(116px,25vw,165px);align-items:flex-start;background:#141948;color:#fff}
+.nt-storefront .checkout-payment .modal-header::before{content:"";position:absolute;z-index:-1;inset:0;opacity:1;background:linear-gradient(90deg,transparent 0%,#14194822 28%,#141948ea 64%,#141948 100%),url('/sky-nashmi.webp') left 52%/cover no-repeat,#141948}
+.nt-storefront .checkout-payment:not(.flight-checkout) .modal-header::before{background-image:linear-gradient(90deg,transparent 0%,#14194822 28%,#141948ea 64%,#141948 100%),url('/cards/hotels.webp')}
+[dir=ltr] .nt-storefront .checkout-payment .modal-header::before{transform:scaleX(-1)}
+.nt-storefront .checkout-payment .modal-header>div{max-width:65%;margin-block:auto;min-width:0}
+.nt-storefront .checkout-payment .modal-header h2{display:flex;align-items:center;gap:7px;font-size:clamp(19px,4.7vw,25px);line-height:1.35;overflow-wrap:anywhere}
+.nt-storefront .checkout-payment .modal-header h2 svg{color:#ffc400;flex-shrink:0}
+.nt-storefront .checkout-payment .modal-header p{margin-top:7px;color:#e0e5ff;font-size:13px;overflow-wrap:anywhere}
+.nt-storefront .checkout-payment .modal-header button{background:#121842b8;border:1px solid #aeb8ef61;width:36px;height:36px;flex-shrink:0;display:grid;place-items:center}
+.nt-storefront .checkout-payment .checkout-steps .done span{border-color:var(--pay-line);color:var(--pay-ink);background:var(--pay-panel)}
+.nt-storefront .checkout-payment .checkout-steps .done::after{background:var(--pay-line)}
+.nt-storefront .checkout-payment>.back-details{align-self:flex-start;border-radius:99px;margin:2px 0 0;padding:10px 15px;font-size:13px;white-space:normal}
+.payment-section.payment-polished{display:grid;gap:14px;min-width:0;width:100%;margin:0;padding:0;border:0;background:transparent;color:var(--pay-ink)}
+.booking-card .payment-polished{--pay-bg:var(--pay-panel)}
+.payment-receipt{min-width:0;border:1px solid var(--pay-line);border-radius:18px;background:var(--pay-panel);overflow:hidden}
+.payment-charge{display:flex;flex-direction:column;align-items:center;text-align:center;gap:9px;padding:24px 12px 20px;min-width:0}
+.payment-charge-label{display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px;font-weight:700;color:var(--pay-ink)}
+.payment-charge-label svg{color:var(--pay-accent);flex-shrink:0}
+.payment-charge strong{font-size:clamp(26px,7vw,40px);font-weight:850;font-variant-numeric:tabular-nums;line-height:1.22;color:var(--pay-accent);max-width:100%;overflow-wrap:anywhere}
+.payment-perforation{position:relative;height:1px;margin:0 12px;border-top:2px dashed var(--pay-line)}
+.payment-perforation::before,.payment-perforation::after{content:"";position:absolute;top:-14px;width:24px;height:24px;border:1px solid var(--pay-line);border-radius:50%;background:var(--pay-bg)}
+.payment-perforation::before{left:-26px}.payment-perforation::after{right:-26px}
+.payment-notes{display:grid;gap:12px;padding:20px 19px;font-size:13px;line-height:1.75;color:var(--pay-muted)}
+.payment-polished .payment-notes p{display:flex;align-items:flex-start;gap:8px;color:var(--pay-muted);margin:0}
+.payment-notes svg{margin-top:3px;color:var(--pay-accent);flex-shrink:0}
+.payment-note-dot{width:7px;height:7px;border-radius:50%;background:var(--pay-accent);margin:8px 5px 0;flex-shrink:0}
+.payment-polished .payment-launch,.payment-section.payment-polished .payment-target .lp-submit-button{background:#ffc400!important;color:#141948!important;border:1px solid #e8ad00!important;border-radius:99px!important;min-height:52px;font-weight:800;white-space:normal}
+.payment-polished .payment-launch:not(:disabled):hover,.payment-section.payment-polished .payment-target .lp-submit-button:not(:disabled):hover{background:#ffcf32!important}
+.payment-polished .payment-launch:focus-visible,.payment-polished .lp-submit-button:focus-visible{outline:2px solid var(--pay-accent);outline-offset:3px}
+.payment-polished .payment-target{min-width:0;min-height:0;margin:0;max-width:100%}
+.payment-polished .payment-target:empty{padding:0;border:0;min-height:0}
+.payment-polished .payment-target:not(:empty){border-radius:14px;padding:8px;background:#fff;border:1px solid #d1d8e5;color:#17213a;color-scheme:light}
+.payment-polished.payment-started .payment-receipt{border:0;background:transparent;border-radius:0}
+.payment-started .payment-charge{flex-direction:row;justify-content:space-between;align-items:center;text-align:start;padding:13px 15px;gap:12px;flex-wrap:wrap;border:1px solid var(--pay-line);background:var(--pay-panel);border-radius:13px}
+.payment-started .payment-charge-label{font-size:13px}
+.payment-started .payment-charge strong{font-size:clamp(20px,5.6vw,27px);color:var(--pay-ink);margin-inline-start:auto}
+.payment-started .payment-perforation{display:none}
+.payment-started .payment-notes{padding:12px 5px 0;gap:8px;font-size:12px}
+@media(max-width:760px){.nt-storefront .checkout-modal.checkout-payment{padding:10px 12px 18px;min-height:100dvh;border-radius:0}.nt-storefront .checkout-payment .modal-header{min-height:112px}}
+@media(max-width:355px){.nt-storefront .checkout-payment .modal-header h2{font-size:17px}.payment-started .payment-charge{padding:12px}.payment-started .payment-charge strong{margin-inline-start:0}.payment-notes{padding:16px 13px}}
