@@ -8,7 +8,7 @@ const mock=vi.hoisted(()=>({db:null as any}));
 vi.mock("@/database/db",()=>({db:()=>mock.db}));
 import {withConfirmationEmail} from "../src/server/email/confirmation-status";
 let client:PGlite;
-beforeAll(async()=>{client=new PGlite();await client.exec(readFileSync("migrations/0001_init.sql","utf8"));await client.exec(readFileSync("migrations/0004_cancellations.sql","utf8"));mock.db=drizzle(client,{schema})},30000);
+beforeAll(async()=>{client=new PGlite();await client.exec(readFileSync("migrations/0001_init.sql","utf8"));await client.exec(readFileSync("migrations/0004_cancellations.sql","utf8"));await client.exec("CREATE ROLE nashmi_runtime");await client.exec(readFileSync("migrations/0010_email_outbox.sql","utf8"));mock.db=drizzle(client,{schema})},30000);
 afterAll(async()=>client.close());
 it("reports only a sent confirmation for the exact authorized, paid and confirmed booking",async()=>{
  const rows=await Promise.all(["CONFIRMED","CONFIRMED","CONFIRMED","BOOKING_PENDING","CANCELLED","CONFIRMED"].map(async(status,i)=>{

@@ -1,3 +1,4 @@
+import {travelDocument,documentResponse} from "@/server/documents/service";
 import {customerServiceDetails,createServiceRequest,createServiceRequestSchema} from "@/server/booking/service-requests";
 import {hotelInvoice} from "@/server/booking/hotel-invoice";
 import {customerIdentity,signupStart,signupConfirm,loginCustomer,resetStart,resetFinish,changePassword,logoutCustomer,getCustomerProfile,saveCustomerProfile,emailChangeStart,emailChangeVerify,emailChangeConfirm} from "@/server/security/accounts";
@@ -77,6 +78,7 @@ async function dispatch(req:Request,context:{params:Promise<{path:string[]}>}){
   if(path==="payment"&&m==="POST"){const {bookingId,revision}=parse(z.object({bookingId:id,revision:z.string().length(64)}),await input(req));return ok(await paymentSession(bookingId,owner,revision,await scope(bookingId)))}
   if(path==="finalize"&&m==="POST"){const {bookingId}=parse(z.object({bookingId:id}),await input(req));return ok(await withBookingConfirmationEmail(await finalize(bookingId,owner,await scope(bookingId,true))))}
   if(path==="bookings"&&m==="GET")return ok({bookings:await withConfirmationEmail(await listBookings(owner,customer?.emailHash))});
+  if(path==="booking-document"&&m==="GET"){if(!customer)throw new AppError("AUTH_REQUIRED",401);await limit("booking-document:"+customer.emailHash,8,60);const query=new URL(req.url).searchParams,bookingId=parse(id,query.get("id")),kind=parse(z.enum(["flight-confirmation","flight-ticket","hotel-voucher"]),query.get("kind"));return documentResponse(await travelDocument(await ownedBooking(bookingId,owner,customer.emailHash),kind),kind)}
   if(path==="hotel-invoice"&&m==="GET"){await limit("hotel-invoice:"+owner,6,60);const bookingId=parse(id,new URL(req.url).searchParams.get("id"));return await hotelInvoice(await ownedBooking(bookingId,owner,await scope(bookingId)))}
   // Service centre requires a verified email, never the temporary guest checkout grant.
   if(path==="booking-service"&&m==="GET"){if(!customer)throw new AppError("AUTH_REQUIRED",401);await limit("service-read:"+customer.emailHash,20,60);return ok(await customerServiceDetails(parse(id,new URL(req.url).searchParams.get("id")),customer.emailHash))}

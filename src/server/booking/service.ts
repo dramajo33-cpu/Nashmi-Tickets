@@ -1,3 +1,4 @@
+import {queueDocuments,queueBookingRequest} from "../documents/jobs";
 import {verifiedFlightDetails} from "../providers/nuitee/flight-model";
 import {itineraryKey,fareSignature} from "@/shared/flight";
 import {hotelOccupancies} from "@/shared/hotel";
@@ -251,7 +252,8 @@ async function notifyBooking(updated:Row,details?:Details){
   try{await bookingNotification(updated,details,"pending")}catch{/* Never turn a mail failure into another charge. */}
  }
  if(updated.paymentStatus==="CONFIRMED"&&details&&["BOOKING_PENDING","CONFIRMED"].includes(updated.status)&&updated.reference){
-  try{await bookingNotification(updated,details,updated.status==="CONFIRMED"?"confirmation":"payment")}catch{/* Email failure must never reverse payment or booking state. */}
+  try{await bookingNotification(updated,details,"payment")}catch{/* Email failure must never reverse payment or booking state. */}
+  if(updated.status==="CONFIRMED"){try{await bookingNotification(updated,details,"confirmation")}catch{}try{await queueDocuments(updated)}catch{}}
  }
 }
 async function completeCheckedPayment(b:Row){
@@ -263,6 +265,7 @@ async function completeCheckedPayment(b:Row){
  if(!claimed)return publicBooking((await db().select().from(bookings).where(eq(bookings.id,b.id)))[0]);
  const id=b.id;
  await event(claimed).catch(()=>console.warn("booking_event_failed"));
+ await queueBookingRequest(claimed).catch(()=>{});
  try{
   const payment={method:"TRANSACTION_ID",transactionId:b.transactionId};
   if(!b.prebookId||!b.transactionId||!b.encryptedDetails)throw new AppError("NOT_CONFIGURED",503);
@@ -362,10 +365,7 @@ export async function reconcileDueBookings(){
   // the equality check prevents overwriting a concurrent successful update.
   await db().update(bookings).set({updatedAt:new Date()}).where(and(eq(bookings.id,b.id),eq(bookings.updatedAt,b.updatedAt),eq(bookings.status,b.status),eq(bookings.paymentStatus,b.paymentStatus)));
  }
- const retries=await db().select().from(bookings).where(and(eq(bookings.status,"CONFIRMED"),eq(bookings.paymentStatus,"CONFIRMED"),sql`EXISTS (SELECT 1 FROM email_events WHERE booking_id=${bookings.id} AND key='confirmation/' || ${bookings.id}::text AND status='NEEDS_RETRY')`)).limit(10);
- await Promise.allSettled(retries.map(async b=>{
-  if(b.encryptedDetails)await notifyBooking(b,await unseal<Details>(b.encryptedDetails));
- }));
+
 }
 export async function cancelQuote(id:string,owner:string,emailHash?:string){return quoteCancellation(await ownedBooking(id,owner,emailHash))}
 export async function cancel(id:string,token:string,owner:string,emailHash?:string){

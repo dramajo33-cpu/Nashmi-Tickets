@@ -1,3 +1,5 @@
+import {retryDueEmails} from "./server/email/send";
+import {processDocumentJobs,sendTravelReminders,recoverNewNotifications} from "./server/documents/jobs";
 import handler from "vinext/server/fetch-handler";
 import {adminOriginRedirect} from "./admin-origin";
 import {reconcileDueBookings} from "./server/booking/service";
@@ -16,5 +18,5 @@ export default {
   }
   return handler.fetch(request,env,ctx);
  },
- async scheduled(){await Promise.all([reconcileDueCancellations(),reconcileDueBookings(),retryProviderUpdates()])},
+ async scheduled(){const jobs=await Promise.allSettled([reconcileDueCancellations(),reconcileDueBookings(),retryProviderUpdates(),retryDueEmails(),processDocumentJobs(),sendTravelReminders(),recoverNewNotifications()]);for(const job of jobs)if(job.status==="rejected")console.warn("scheduled_operation_failed")},
 };

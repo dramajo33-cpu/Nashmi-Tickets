@@ -342,3 +342,6 @@ body:has(.jet-filter[open]){overflow:hidden}
 .hotel-arrival-times{padding:12px;justify-content:space-between;font-size:.88rem}
 .hotel-invoice-action{display:grid;justify-items:start;gap:8px;margin-block:12px}
 @media(max-width:480px){.hotel-search-options,.hotel-filter-fields{grid-template-columns:1fr}.hotel-room-photos{grid-template-columns:1fr}.hotel-pagination button{font-size:.85rem}}
+.booking-document-list{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 12px;margin-block:8px}
+.booking-document-list .hotel-invoice-action{margin-block:0;max-width:100%}
+.booking-document-list button{white-space:normal;text-align:start}
