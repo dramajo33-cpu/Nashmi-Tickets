@@ -968,3 +968,12 @@
 .customer-page .customer-logout{color:#ff8a8a}
 .customer-page .customer-auth-links{color:#ffca0b}
 @media(max-width:760px){.customer-page .customer-section{padding:16px;border-radius:17px}}
+
+/* Fix: account controls first in the header; dropdown stays inside the phone screen. */
+.nt-storefront .nav-wrap .header-controls{order:-1}
+.nt-storefront .nav-wrap .nav-links{order:1}
+.nt-storefront .nav-wrap>.jet-brand{order:2}
+.nt-storefront{overflow-x:clip}
+@media(max-width:760px){
+ .nt-storefront .account-dropdown{position:fixed;top:74px;inset-inline:12px;width:auto;max-height:calc(100dvh - 96px);overflow:auto}
+}
