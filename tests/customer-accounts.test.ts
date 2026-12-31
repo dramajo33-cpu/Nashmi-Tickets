@@ -19,7 +19,7 @@ let client:PGlite;
 beforeAll(async()=>{client=new PGlite();await client.exec("CREATE ROLE nashmi_runtime");for(const name of ["0001_init","0002_admin","0003_calendar","0004_cancellations","0005_customer_accounts","0006_customer_runtime_permissions"])await client.exec(readFileSync("migrations/"+name+".sql","utf8"));mock.db=drizzle(client,{schema})},30000);
 afterAll(async()=>client.close());
 beforeEach(()=>{mock.cookies.clear();mock.send.mockClear();mock.provider.mockClear()});
-const pwd="a safe long test password",newPwd="a different long password";
+const pwd="A safe long test password 1!",newPwd="A different long password 2!";
 const addr=()=>randomUUID()+"@example.test";
 const emailHash=(e:string)=>hash("email:"+e);
 async function register(e:string){await signupStart(e,"en");const code=mock.send.mock.calls.at(-1)![2];await signupConfirm(e,code,pwd)}
