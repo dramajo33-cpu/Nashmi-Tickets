@@ -43,8 +43,8 @@ async function dispatch(req:Request,context:{params:Promise<{path:string[]}>}){
   const email=z.string().trim().max(254).email().transform(s=>s.toLowerCase()),password=z.string().min(1).max(512),language=z.enum(["ar","en"]),code=z.string().regex(/^\d{6}$/);
   if(m==="POST"&&(path.startsWith("account/")||path==="otp"||path==="otp-verify")){await limit("customer-auth-owner:"+owner,12,300);if(ip)await limit("customer-auth-ip:"+ip,30,300)}
   if(path==="account/status"&&m==="GET")return ok({mode:customer?.mode??"guest",email:customer?.email});
-  if(path==="account/signup-start"&&m==="POST"){const b=parse(z.object({email,language}),await input(req));await signupStart(b.email,b.language);return ok({ok:true})}
-  if(path==="account/signup-confirm"&&m==="POST"){const b=parse(z.object({email,code,password}),await input(req));await signupConfirm(b.email,b.code,b.password);return ok({ok:true})}
+  if(path==="account/signup-start"&&m==="POST"){const b=parse(z.object({email,password,language}),await input(req));await signupStart(b.email,b.password,b.language);return ok({ok:true})}
+  if(path==="account/signup-confirm"&&m==="POST"){const b=parse(z.object({token:z.string().regex(/^[a-f0-9]{64}$/)}),await input(req));await signupConfirm(b.token);return ok({ok:true})}
   if(path==="account/login"&&m==="POST"){const b=parse(z.object({email,password}),await input(req));await loginCustomer(b.email,b.password);return ok({ok:true})}
   if(path==="account/reset-start"&&m==="POST"){const b=parse(z.object({email,language}),await input(req));await resetStart(b.email,b.language);return ok({ok:true})}
   if(path==="account/reset-finish"&&m==="POST"){const b=parse(z.object({token:z.string().regex(/^[a-f0-9]{64}$/),password}),await input(req));await resetFinish(b.token,b.password);return ok({ok:true})}
