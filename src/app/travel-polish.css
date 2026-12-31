@@ -635,3 +635,115 @@
 .payment-started .payment-notes{padding:12px 5px 0;gap:8px;font-size:12px}
 @media(max-width:760px){.nt-storefront .checkout-modal.checkout-payment{padding:10px 12px 18px;min-height:100dvh;border-radius:0}.nt-storefront .checkout-payment .modal-header{min-height:112px}}
 @media(max-width:355px){.nt-storefront .checkout-payment .modal-header h2{font-size:17px}.payment-started .payment-charge{padding:12px}.payment-started .payment-charge strong{margin-inline-start:0}.payment-notes{padding:16px 13px}}
+
+/* Customer booking receipt and cancellation: ticket-shaped surfaces. */
+.nt-storefront .booking-status-page{
+ --bk-panel:#fff;--bk-soft:#eef1fb;--bk-ink:#141948;--bk-muted:#596582;--bk-line:#cdd5ec;--bk-gold:#946700;--bk-green:#187d48;
+ max-width:860px;display:grid;gap:16px;min-width:0;
+}
+[data-theme="dark"] .nt-storefront .booking-status-page{
+ --bk-panel:#1c234d;--bk-soft:#252e65;--bk-ink:#f2f4ff;--bk-muted:#c3cae8;--bk-line:#526099;--bk-gold:#ffcb16;--bk-green:#6be39a;
+}
+.nt-storefront .booking-status-page .booking-status-hero{
+ position:relative;isolation:isolate;overflow:hidden;display:grid;justify-items:start;align-content:center;gap:8px;min-height:155px;
+ margin:0;padding:24px;border:1px solid #49588d;border-radius:22px;color:#fff;background:#141948;text-align:start;
+}
+.nt-storefront .booking-status-page .booking-status-hero::before{
+ content:"";position:absolute;inset:0;z-index:-1;opacity:1;background:linear-gradient(90deg,transparent 0%,#14194822 27%,#141948f5 65%),url('/cards/flights.webp') left center/cover no-repeat;
+}
+.nt-storefront .booking-status-page .booking-status-hero.booking-hotel-hero::before{background-image:linear-gradient(90deg,transparent 0%,#14194833 27%,#141948f5 65%),url('/cards/hotels.webp')}
+.nt-storefront .booking-status-page[dir=ltr] .booking-status-hero::before,[dir=ltr] .nt-storefront .booking-status-hero::before{transform:scaleX(-1)}
+.nt-storefront .booking-status-hero>svg{color:#ffcb16}
+.nt-storefront .booking-status-hero h1{font-size:clamp(23px,5vw,32px);line-height:1.35;margin:0;color:#fff}
+.nt-storefront .booking-status-hero p{margin:0;color:#e1e5f7;max-width:60%;font-size:14px}
+.nt-storefront .booking-success{color:#ffcb16;display:flex;align-items:center;gap:8px;font-size:clamp(17px,4vw,25px)}
+.nt-storefront .booking-status-page .booking-status-card{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;background:transparent;border:0;box-shadow:none;padding:0;margin:0;min-width:0;color:var(--bk-ink)}
+.nt-storefront .booking-status-page .booking-ticket{border:1px solid var(--bk-line);border-radius:22px;padding:18px 22px;background:linear-gradient(145deg,var(--bk-soft),var(--bk-panel) 65%);box-shadow:0 6px 18px #13194d0f;min-width:0}
+.nt-storefront .booking-ticket-head{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--bk-line);padding-bottom:12px}
+.nt-storefront .booking-ticket-head h2{margin:0;font-size:20px;overflow-wrap:anywhere;min-width:0}
+.nt-storefront .booking-state{border:1px solid var(--bk-line);border-radius:25px;padding:4px 12px;color:var(--bk-muted);font-weight:700;font-size:13px;text-align:center}
+.nt-storefront .booking-state.is-confirmed{color:var(--bk-green);background:#22a85a1a;border-color:#33995b99}
+.nt-storefront .booking-state.is-cancelled{color:var(--bk-gold);border-color:#b8883299;background:#d6a11b15}
+.nt-storefront .booking-ticket-route{display:grid;grid-template-columns:minmax(0,1fr) minmax(55px,1.35fr) minmax(0,1fr);align-items:center;gap:8px;padding:20px 0;text-align:center}
+.nt-storefront .booking-ticket-route>div:not(.booking-route-line){display:grid;gap:3px}
+.nt-storefront .booking-ticket-route b{font-size:clamp(25px,6vw,36px);line-height:1.15}
+.nt-storefront .booking-ticket-route small{color:var(--bk-muted);font-size:14px}
+.nt-storefront .booking-route-line{color:var(--bk-gold);display:flex;gap:4px;align-items:center}
+.nt-storefront .booking-route-line::before,.nt-storefront .booking-route-line::after{content:"";flex:1;border-top:2px dashed currentColor}
+.nt-storefront .booking-route-line svg{flex-shrink:0;transform:rotate(45deg)}
+.nt-storefront .booking-ticket-subtitle{display:block;padding:18px 0}
+.nt-storefront .booking-perforation{position:relative;border-top:1px dashed var(--bk-line);margin:0 0 12px}
+.nt-storefront .booking-perforation::before,.nt-storefront .booking-perforation::after{content:"";position:absolute;top:-12px;width:13px;height:24px;background:var(--paper);border:1px solid var(--bk-line)}
+.nt-storefront .booking-perforation::before{left:-23px;border-left:0;border-radius:0 24px 24px 0}
+.nt-storefront .booking-perforation::after{right:-23px;border-right:0;border-radius:24px 0 0 24px}
+.nt-storefront .booking-ticket-data{display:grid;gap:10px;margin:0 0 16px}
+.nt-storefront .booking-ticket-data>div,.nt-storefront .booking-ticket-status>div{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.nt-storefront .booking-ticket-data dt{color:var(--bk-muted);font-size:14px}
+.nt-storefront .booking-ticket-data dd{margin:0;font-weight:700;text-align:end;overflow-wrap:anywhere;min-width:0}
+.nt-storefront .booking-ticket-price dd{color:var(--bk-gold);font-size:clamp(17px,4vw,23px)}
+.nt-storefront .booking-ticket-status>div{border-top:1px solid var(--bk-line);padding:10px 0;font-weight:600;font-size:14px}
+.nt-storefront .booking-ticket-status svg{color:var(--bk-gold);flex-shrink:0}
+.nt-storefront .booking-ticket-status .status-ok{color:var(--bk-green)}
+.nt-storefront .booking-email-notice{display:flex;align-items:center;gap:12px;padding:15px 18px;border:1px solid #c9a13d;border-radius:16px;background:linear-gradient(125deg,#d9aa2a19,var(--bk-panel) 75%);color:var(--bk-ink);font-size:14px}
+.nt-storefront .booking-email-notice svg{color:var(--bk-gold);flex-shrink:0}
+.nt-storefront .booking-email-notice p{margin:3px 0 0;color:var(--bk-muted);font-size:13px}
+.nt-storefront .booking-status-message{margin:0;padding:14px;border:1px solid var(--bk-line);border-radius:14px;color:var(--bk-muted);background:var(--bk-panel)}
+.nt-storefront .booking-status-page .booking-ticket-actions{display:flex;gap:10px;flex-wrap:wrap;width:100%;margin:0}
+.nt-storefront .booking-status-page .booking-ticket-actions:empty{display:none}
+.nt-storefront .booking-ticket-actions>button,.nt-storefront .booking-ticket-actions>a{flex:1;min-width:0;min-height:48px;display:flex;align-items:center;justify-content:center;gap:7px;text-align:center;border-radius:30px;font-weight:700;white-space:normal}
+.nt-storefront .booking-status-page .booking-list-link{background:#ffcb16;color:#141948;border:1px solid #ffcb16;text-decoration:none;padding:10px}
+.nt-storefront .booking-status-page :is(.cancel-review,.cancel-progress){margin:0;padding:0;border:0;border-radius:0;display:grid;gap:12px;color:var(--bk-ink)}
+.nt-storefront .booking-status-page .cancel-title{isolation:isolate;position:relative;overflow:hidden;background:#141948;color:#fff;border-radius:18px;min-height:100px;padding:18px;align-items:end;justify-content:start}
+.nt-storefront .booking-status-page .cancel-title::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,transparent 0%,#141948a0 33%,#141948 73%),url('/sky-nashmi.webp') left center/cover no-repeat}
+[dir=ltr] .nt-storefront .booking-status-page .cancel-title::before{transform:scaleX(-1)}
+.nt-storefront .booking-status-page .cancel-title svg{color:#ffcb16;flex-shrink:0}
+.nt-storefront .booking-status-page .cancel-title h3{font-size:clamp(16px,4vw,22px);margin:0}
+.nt-storefront .booking-status-page .cancel-eligibility{display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;padding:11px 12px;border-radius:12px;background:#d8aa2316;color:var(--bk-gold);border-color:#b88c3e}
+.nt-storefront .booking-status-page .cancel-eligibility.full{color:var(--bk-green);border-color:#399052;background:#22a85a14}
+.nt-storefront .booking-status-page .cancel-eligibility.none{color:#da5865;border-color:#da5865}
+.nt-storefront .booking-status-page .cancel-amounts{background:linear-gradient(145deg,var(--bk-soft),var(--bk-panel) 65%);border:1px solid var(--bk-line);border-radius:16px;padding:12px 18px;gap:0;min-width:0}
+.nt-storefront .booking-status-page .cancel-amounts>div{padding:10px 0;gap:8px}
+.nt-storefront .booking-status-page .cancel-amounts dt{font-size:14px;color:var(--bk-muted);min-width:0}
+.nt-storefront .booking-status-page .cancel-amounts dd{min-width:0;overflow-wrap:anywhere;font-size:14px}
+.nt-storefront .booking-status-page .cancel-amounts .cancel-total{position:relative;border-top:1px dashed var(--bk-line);margin-top:5px;padding-top:13px;color:var(--bk-gold)}
+.nt-storefront .booking-status-page .cancel-total dt,.nt-storefront .booking-status-page .cancel-total dd{color:var(--bk-gold);font-weight:700;font-size:15px}
+.nt-storefront .booking-status-page .cancel-total::before,.nt-storefront .booking-status-page .cancel-total::after{content:"";position:absolute;top:-9px;width:10px;height:18px;background:var(--paper);border:1px solid var(--bk-line)}
+.nt-storefront .booking-status-page .cancel-total::before{left:-19px;border-left:0;border-radius:0 18px 18px 0}
+.nt-storefront .booking-status-page .cancel-total::after{right:-19px;border-right:0;border-radius:18px 0 0 18px}
+.nt-storefront .booking-status-page .cancel-destination,.nt-storefront .booking-status-page .cancel-status-note{display:flex;align-items:center;gap:9px;margin:0;border:1px solid var(--bk-line);padding:12px;border-radius:12px;background:var(--bk-panel);font-size:14px;color:var(--bk-muted)}
+.nt-storefront .booking-status-page .cancel-destination svg,.nt-storefront .booking-status-page .cancel-status-note svg,.nt-storefront .booking-status-page .cancel-warning svg,.nt-storefront .booking-status-page .cancel-expiry svg{flex-shrink:0;color:var(--bk-gold)}
+.nt-storefront .booking-status-page .cancel-status-note:not(.is-issued),.nt-storefront .booking-status-page .cancel-warning{border-color:#b88c3e;background:#d8aa2316;font-size:14px}
+.nt-storefront .booking-status-page .cancel-status-note.is-issued svg{color:var(--bk-green)}
+.nt-storefront .booking-status-page .cancel-expiry{margin:0;color:var(--bk-muted)}
+.nt-storefront .booking-status-page .cancel-consent{font-size:14px;padding:4px 0}
+.nt-storefront .booking-status-page .cancel-consent input{accent-color:#e8b800}
+.nt-storefront .booking-status-page .cancel-buttons{display:grid;gap:9px}
+.nt-storefront .booking-status-page .cancel-buttons button,.nt-storefront .booking-status-page .cancel-refresh{min-height:46px;border-radius:30px;display:flex;justify-content:center;align-items:center;gap:8px}
+.nt-storefront .booking-status-page .cancel-progress ol{background:linear-gradient(145deg,var(--bk-soft),var(--bk-panel) 65%);border:1px solid var(--bk-line);border-radius:16px;padding:16px;gap:0}
+.nt-storefront .booking-status-page .cancel-progress li{position:relative;align-items:flex-start;opacity:1;min-height:48px;padding-bottom:17px;font-size:14px}
+.nt-storefront .booking-status-page .cancel-progress li:last-child{padding-bottom:0;min-height:0}
+.nt-storefront .booking-status-page .cancel-progress li:not(:last-child)::after{content:"";position:absolute;inset-inline-start:10px;top:24px;bottom:2px;border-inline-start:1px solid var(--bk-line)}
+.nt-storefront .booking-status-page .cancel-progress li svg{color:var(--bk-gold);flex-shrink:0}
+.nt-storefront .booking-status-page .cancel-progress li.complete svg{color:var(--bk-green)}
+.nt-storefront .booking-status-page .cancel-progress li.complete::after{border-color:var(--bk-green)}
+.nt-storefront .booking-status-page .cancel-progress li small{color:var(--bk-muted);opacity:1}
+@media(max-width:370px){
+ .nt-storefront .booking-status-page .booking-ticket{padding:15px}
+ .nt-storefront .booking-perforation::before{left:-16px}.nt-storefront .booking-perforation::after{right:-16px}
+ .nt-storefront .booking-status-page .booking-ticket-actions>*{font-size:13px}
+ .nt-storefront .booking-status-page .booking-status-hero{padding:18px;min-height:145px}
+ .nt-storefront .booking-status-page .cancel-amounts{padding:10px 13px}
+ .nt-storefront .booking-status-page .cancel-total::before{left:-14px}.nt-storefront .booking-status-page .cancel-total::after{right:-14px}
+}
+.nt-storefront .booking-ticket-route{color:var(--bk-ink)}
+@media(max-width:760px){
+ .nt-storefront .booking-status-page{padding-top:16px;gap:12px}
+ .nt-storefront .booking-status-page .booking-status-hero{min-height:145px;padding:17px 20px;gap:5px}
+ .nt-storefront .booking-status-page .booking-status-card{gap:12px;line-height:1.55}
+ .nt-storefront .booking-status-page .booking-ticket{padding-block:14px}
+ .nt-storefront .booking-ticket-head{padding-bottom:9px}
+ .nt-storefront .booking-ticket-route{padding-block:14px}
+ .nt-storefront .booking-ticket-data{gap:8px;margin-bottom:12px}
+ .nt-storefront .booking-ticket-status>div{padding-block:8px}
+ .nt-storefront .booking-email-notice{padding-block:12px}
+}
