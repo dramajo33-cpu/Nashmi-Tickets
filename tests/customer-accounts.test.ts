@@ -3,6 +3,8 @@ import {PGlite} from "@electric-sql/pglite";
 import {drizzle} from "drizzle-orm/pglite";
 import {readFileSync} from "node:fs";
 import {randomUUID} from "node:crypto";
+import {seal,sign,unseal} from "../src/server/security/session";
+import {eq} from "drizzle-orm";
 import * as schema from "../src/database/schema";
 const mock=vi.hoisted(()=>({db:null as any,cookies:new Map<string,string>(),send:vi.fn(),provider:vi.fn()}));
 vi.mock("@/database/db",()=>({db:()=>mock.db}));
@@ -16,7 +18,7 @@ import {session,hash,grantActiveBooking,activeBookingAllowed} from "../src/serve
 import {ownedBooking,listBookings,refresh,cancelQuote,finalize,paymentSession} from "../src/server/booking/service";
 import {GET,POST} from "../src/app/api/[...path]/route";
 let client:PGlite;
-beforeAll(async()=>{client=new PGlite();await client.exec("CREATE ROLE nashmi_runtime");for(const name of ["0001_init","0002_admin","0003_calendar","0004_cancellations","0005_customer_accounts","0006_customer_runtime_permissions","0007_customer_signup_link","0008_customer_profile"])await client.exec(readFileSync("migrations/"+name+".sql","utf8"));mock.db=drizzle(client,{schema})},30000);
+beforeAll(async()=>{client=new PGlite();await client.exec("CREATE ROLE nashmi_runtime");for(const name of ["0001_init","0002_admin","0003_calendar","0004_cancellations","0005_customer_accounts","0006_customer_runtime_permissions","0007_customer_signup_link","0008_customer_profile","0009_booking_service_requests"])await client.exec(readFileSync("migrations/"+name+".sql","utf8"));mock.db=drizzle(client,{schema})},30000);
 afterAll(async()=>client.close());
 beforeEach(()=>{mock.cookies.clear();mock.send.mockClear();mock.provider.mockClear()});
 const pwd="A safe long test password 1!",newPwd="A different long password 2!";
@@ -67,4 +69,68 @@ describe("customer account isolation",()=>{
   await loginCustomer(other,pwd);
   expect((await customerIdentity(await session()))?.email).toBe(other);
  },30000);
+ it("phase 06 service requests require verified email even with an active guest checkout; account and OTP are isolated",async()=>{
+  const a=addr(),b=addr(),guestOwner=await session(),aid=await row(a,guestOwner),bid=await row(b,guestOwner);
+  await grantActiveBooking(guestOwner,aid);
+  const draft={id:randomUUID(),bookingId:aid,category:"help",message:"Please check my booking details."};
+  expect((await request("booking-service?id="+aid)).status).toBe(401);
+  expect((await request("booking-service",draft)).status).toBe(401);
+  await register(a);
+  await mock.db.update(schema.bookings).set({encryptedDetails:await seal({passengers:[{firstName:"Amir",lastName:"Example",passportNumber:"SECRET123"}],contact:{email:a},language:"en"})}).where(eq(schema.bookings.id,aid));
+  expect((await request("booking-service?id="+bid)).status).toBe(404);
+  expect((await request("booking-service",{...draft,bookingId:bid})).status).toBe(404);
+  const created=await request("booking-service",draft);expect(created.status).toBe(200);
+  expect(await created.json()).toMatchObject({id:draft.id,status:"NEW",message:draft.message});
+  const read=await (await request("booking-service?id="+aid)).json();
+  expect(read.travellers).toEqual([{firstName:"Amir",lastName:"Example"}]);expect(JSON.stringify(read)).not.toContain("SECRET123");
+  expect(read.requests).toHaveLength(1);
+  expect((await request("booking-service",draft)).status).toBe(200);
+  expect((await request("booking-service",{...draft,id:randomUUID()})).status).toBe(409);
+  expect((await request("admin/service-requests")).status).toBe(403);
+  await requestCode(b,"en");await verifyCode(b,mock.send.mock.calls.at(-1)![2]);
+  expect((await request("booking-service?id="+aid)).status).toBe(404);
+  expect((await request("booking-service",{...draft,id:randomUUID()})).status).toBe(404);
+  expect((await request("booking-service?id="+bid)).status).toBe(200);
+  expect(mock.provider).not.toHaveBeenCalled();
+ },30000);
+ it("phase 06 operations staff can respond; viewers cannot read or update requests and no booking/payment changes",async()=>{
+  const email=addr();await register(email);const owner=await session(),id=await row(email,owner);
+  const draft={id:randomUUID(),bookingId:id,category:"flight_change",message:"Please check available flight change options."};
+  expect((await request("booking-service",draft)).status).toBe(200);
+  async function staff(role:string){
+   const staffId=randomUUID();await mock.db.insert(schema.adminStaff).values({id:staffId,username:staffId,displayName:role,role,accessHash:"hash",encryptedTotp:"sealed"});
+   mock.cookies.set("nt_admin",sign(JSON.stringify({owner,id:staffId,version:1,expires:Date.now()+60000})));return staffId
+  }
+  await staff("viewer");
+  expect((await request("admin/service-requests")).status).toBe(403);
+  expect((await request("admin/service-request?id="+draft.id)).status).toBe(403);
+  const edit={id:draft.id,version:1,status:"IN_PROGRESS",message:"We are reviewing the provider options."};
+  expect((await request("admin/service-request",edit)).status).toBe(403);
+  const actor=await staff("operations");
+  const queue=await request("admin/service-requests?status=NEW");expect(queue.status).toBe(200);expect((await queue.json()).rows.some((r:any)=>r.id===draft.id)).toBe(true);
+  expect((await request("admin/service-request?id="+draft.id)).status).toBe(200);
+  expect((await request("admin/service-request",{...edit,status:"COMPLETED"})).status).toBe(400);
+  const update=await request("admin/service-request",edit);expect(update.status).toBe(200);expect(await update.json()).toMatchObject({status:"IN_PROGRESS",version:2});
+  expect((await request("admin/service-request",edit)).status).toBe(409);
+  const waiting={...edit,version:2,status:"WAITING_PROVIDER",message:"Awaiting provider confirmation."};expect((await request("admin/service-request",waiting)).status).toBe(200);
+  const finished={...edit,version:3,status:"COMPLETED",message:"We verified that no flight change was made."};expect((await request("admin/service-request",finished)).status).toBe(200);
+  const read=await (await request("booking-service?id="+id)).json();
+  expect(read.requests[0]).toMatchObject({status:"COMPLETED",version:4});expect(read.requests[0].history).toHaveLength(3);expect(JSON.stringify(read)).not.toContain(actor);
+  const [stored]=await mock.db.select().from(schema.bookingServiceRequests).where(eq(schema.bookingServiceRequests.id,draft.id));
+  expect(stored.encryptedMessage).not.toContain(draft.message);expect(stored.encryptedHistory).not.toContain(edit.message);
+  expect((await unseal<any[]>(stored.encryptedHistory))[0].actor).toBe(actor);
+  const [booking]=await mock.db.select().from(schema.bookings).where(eq(schema.bookings.id,id));expect(booking).toMatchObject({status:"CONFIRMED",paymentStatus:"CONFIRMED",price:"100.000"});
+  expect(mock.provider).not.toHaveBeenCalled();
+  expect((await request("booking-service",{...draft,id:randomUUID()})).status).toBe(200);
+ },30000);
+
+ it("phase 06 database prevents concurrent duplicates and runtime cannot delete service records",async()=>{
+  const privileges=await client.query("SELECT has_table_privilege('nashmi_runtime','booking_service_requests','SELECT') AS read, has_table_privilege('nashmi_runtime','booking_service_requests','INSERT') AS insert, has_table_privilege('nashmi_runtime','booking_service_requests','UPDATE') AS update, has_table_privilege('nashmi_runtime','booking_service_requests','DELETE') AS delete");
+  expect(privileges.rows[0]).toEqual({read:true,insert:true,update:true,delete:false});
+  const email=addr();await register(email);const id=await row(email,await session());
+  const make=()=>request("booking-service",{id:randomUUID(),bookingId:id,category:"help",message:"Please help with the current booking."});
+  const replies=await Promise.all([make(),make()]);expect(replies.map(r=>r.status).sort()).toEqual([200,409]);
+  expect((await mock.db.select().from(schema.bookingServiceRequests).where(eq(schema.bookingServiceRequests.bookingId,id))).length).toBe(1);
+ });
+
 });

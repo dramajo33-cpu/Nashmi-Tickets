@@ -1,3 +1,4 @@
+import {sql} from "drizzle-orm";
 import type {CancellationDetails} from "@/server/booking/cancellation-model";
 import {pgTable,boolean,text,uuid,timestamp,integer,jsonb,numeric,uniqueIndex,index} from "drizzle-orm/pg-core";
 export const bookings=pgTable("bookings",{
@@ -25,3 +26,10 @@ export const customerAccounts=pgTable("customer_accounts",{id:uuid("id").primary
 export const customerAuthSessions=pgTable("customer_auth_sessions",{tokenHash:text("token_hash").primaryKey(),emailHash:text("email_hash").notNull(),accountId:uuid("account_id").references(()=>customerAccounts.id,{onDelete:"cascade"}),authVersion:integer("auth_version"),ownerHash:text("owner_hash").notNull(),expiresAt:timestamp("expires_at",{withTimezone:true}).notNull(),createdAt:timestamp("created_at",{withTimezone:true}).defaultNow().notNull()},t=>[index("customer_auth_sessions_email_idx").on(t.emailHash),index("customer_auth_sessions_expiry_idx").on(t.expiresAt)]);
 export const customerSignupChallenges=pgTable("customer_signup_challenges",{emailHash:text("email_hash").primaryKey(),codeHash:text("code_hash"),encryptedEmail:text("encrypted_email"),passwordHash:text("password_hash"),tokenHash:text("token_hash").unique(),attempts:integer("attempts").notNull().default(0),expiresAt:timestamp("expires_at",{withTimezone:true}).notNull(),sentAt:timestamp("sent_at",{withTimezone:true}).defaultNow().notNull()});
 export const customerAuthEvents=pgTable("customer_auth_events",{id:uuid("id").primaryKey(),emailHash:text("email_hash"),event:text("event").notNull(),createdAt:timestamp("created_at",{withTimezone:true}).defaultNow().notNull()},t=>[index("customer_auth_events_created_idx").on(t.createdAt)]);
+
+export const bookingServiceRequests=pgTable("booking_service_requests",{
+ id:uuid("id").primaryKey(),bookingId:uuid("booking_id").notNull().references(()=>bookings.id),
+ category:text("category").notNull(),status:text("status").notNull().default("NEW"),
+ encryptedMessage:text("encrypted_message").notNull(),encryptedHistory:text("encrypted_history").notNull(),
+ version:integer("version").notNull().default(1),createdAt:timestamp("created_at",{withTimezone:true}).defaultNow().notNull(),updatedAt:timestamp("updated_at",{withTimezone:true}).defaultNow().notNull()
+},t=>[index("booking_service_requests_booking_idx").on(t.bookingId,t.createdAt),index("booking_service_requests_queue_idx").on(t.status,t.updatedAt),uniqueIndex("booking_service_requests_active_idx").on(t.bookingId,t.category).where(sql`${t.status} <> 'COMPLETED'`)]);
