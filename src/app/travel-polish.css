@@ -552,3 +552,37 @@
 .flight-addons-content .saved-bags{color:var(--a-gold)}
 @media(max-width:760px){.nt-storefront .checkout-modal.flight-addons{padding:10px 12px 18px;min-height:100dvh;border-radius:0}.nt-storefront .flight-addons .modal-header{min-height:112px}.addons-panel{padding:10px}.seat-list{grid-template-columns:repeat(auto-fit,minmax(65px,1fr))}}
 @media(max-width:355px){.nt-storefront .flight-addons .modal-header h2{font-size:17px}.addons-panel{padding:8px}.addons-traveller{padding:7px}.seat-list{padding:6px;gap:5px}}
+
+/* Aircraft-inspired seat chooser: selectable seats are catalog entries, not a seat plan. */
+.seat-route-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-block:4px 10px}
+.seat-route-tabs button{flex:1 1 105px;display:flex;align-items:center;justify-content:center;gap:5px;border:1px solid var(--a-line);border-radius:11px;background:var(--a-panel);color:var(--a-ink);padding:10px 5px;font-size:12px;font-weight:650;min-width:0}
+.seat-route-tabs button svg{color:var(--a-gold);flex-shrink:0}
+.seat-route-tabs button[aria-pressed=true]{border-color:#e6ac00;box-shadow:inset 0 0 0 1px #e6ac00}
+.seat-segment[hidden]{display:none}
+.aircraft-seat-map{padding:7px;background:var(--a-panel);min-width:0}
+.aircraft-seat-map .seat-list{display:block;max-height:590px;overflow:auto;padding:5px 2px 8px;border:0;overscroll-behavior:auto;scrollbar-width:thin}
+.aircraft-body{width:100%;min-width:calc(var(--seat-columns)*40px + 39px);max-width:570px;margin:auto;padding:0 6px 12px;position:relative;background:linear-gradient(90deg,#8b93ac,#e4e9f4 2%,#565e7b 4%,#171e45 7%,#171e45 93%,#565e7b 96%,#e4e9f4 98%,#8b93ac);border:1px solid #939db9;border-radius:49% 49% 20px 20px / 116px 116px 20px 20px;box-shadow:0 5px 15px #10142b35}
+.aircraft-nose{height:110px;position:relative;overflow:hidden;border-radius:50% 50% 0 0 / 100% 100% 0 0;background:linear-gradient(125deg,#dce1ed 0%,#aeb7ce 28%,#f0f3f9 52%,#8994b0 79%,#465371 100%);box-shadow:inset 0 -12px 18px #13193855}
+.aircraft-windows{position:absolute;top:34%;left:17%;width:66%;height:34%;display:flex;gap:3px;padding:4px 3px;border-radius:50% 50% 10px 10px;background:#d7deee;box-shadow:0 1px 5px #17203eaa;transform:perspective(120px) rotateX(10deg)}
+.aircraft-windows i{flex:1;background:linear-gradient(145deg,#546582,#0e162f 65%);border:1px solid #adb8d1;border-radius:4px}
+.aircraft-windows i:first-child{border-radius:75% 4px 4px 4px;transform:skewY(-12deg)}.aircraft-windows i:last-child{border-radius:4px 75% 4px 4px;transform:skewY(12deg)}
+.aircraft-cockpit-line{position:absolute;bottom:0;left:1%;width:98%;height:13px;border-radius:50% 50% 0 0;background:#313d61;box-shadow:inset 0 2px 3px #f4d28466}
+.aircraft-cabin{padding:6px 4px 10px;background:radial-gradient(ellipse at 50% 0%,#303b66,#101637 75%);border-radius:5px 5px 14px 14px;color:#fff}
+.aircraft-row{display:grid;grid-template-columns:var(--seat-grid);gap:3px;align-items:center;margin-bottom:8px}
+.aircraft-columns{height:24px;margin-bottom:7px;text-align:center;font-size:11px;font-weight:750;color:#e3e7fb}
+.aircraft-aisle{font-size:10px;text-align:center;color:#c4ccef;font-variant-numeric:tabular-nums}
+.aircraft-cabin .seat-choice{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;min-width:0;min-height:56px;padding:7px 1px 4px;border:1px solid #eabb32;border-radius:7px;background:linear-gradient(150deg,#303e6e,#151d45 72%);color:#fff;font-size:11px;font-variant-numeric:tabular-nums;box-shadow:inset 0 -3px 0 #02061445,0 2px 4px #0005}
+.aircraft-cabin .seat-choice::before{content:"";position:absolute;top:-4px;left:14%;right:14%;height:5px;background:#9ba6c2;border:1px solid #eac75c;border-radius:4px 4px 1px 1px}
+.aircraft-cabin .seat-choice small{display:flex;flex-direction:column;align-items:center;font-size:clamp(8px,2.4vw,11px);font-weight:650;line-height:1.15;color:#f2f4ff;max-width:100%;overflow-wrap:anywhere}
+.aircraft-cabin .seat-choice small span:last-child{font-size:8px;font-weight:500;letter-spacing:.1px}
+.aircraft-cabin .seat-choice.chosen{background:linear-gradient(#ffdc54,#ffbd00);border-color:#fff1b7;color:#141948;box-shadow:0 0 8px #ffc40055}
+.aircraft-cabin .seat-choice.chosen small{color:#141948}.aircraft-cabin .seat-choice.chosen::before{background:#ffcf32;border-color:#fff1b7}
+.aircraft-cabin .seat-choice.seat-taken{background:#454c61;border-color:#737a90;color:#e4e7ef;opacity:.7}.aircraft-cabin .seat-choice.seat-taken::before{background:#777f92;border-color:#a1a7b6}
+.aircraft-seat-unknown{color:#8f98b2;display:grid;place-items:center;min-height:56px;border:1px dashed #7e88a355;border-radius:7px;font-size:12px;background:#77839d10}
+.aircraft-legend{display:flex;justify-content:center;flex-wrap:wrap;gap:9px;padding:9px 3px;font-size:11px;color:var(--a-ink)}
+.aircraft-legend span{display:flex;align-items:center;gap:4px}.aircraft-legend i{width:12px;height:12px;border-radius:4px;border:1px solid #d5a500;background:#1a244d;flex-shrink:0}
+.aircraft-legend .legend-selected{background:#ffca08}.aircraft-legend .legend-taken{background:#747d94;border-color:#9ca4b4}
+.aircraft-note{font-size:10px;color:var(--a-muted);text-align:center;line-height:1.5;margin:0 0 3px}
+.seat-selected{margin:0 7px 7px;background:var(--a-soft);border:1px solid var(--a-line);border-radius:10px;font-weight:700}
+.seat-selected svg{color:var(--a-gold);flex-shrink:0}
+@media(max-width:760px){.flight-addons-content .seat-traveller{padding:5px}.aircraft-seat-map{padding:3px}.seat-list:focus-visible{outline:2px solid var(--a-gold)}}
