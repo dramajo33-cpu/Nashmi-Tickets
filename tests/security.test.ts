@@ -9,6 +9,8 @@ describe("security",()=>{
  it("blocks third-party write requests",()=>{expect(()=>checkOrigin(new Request("http://localhost:3000/api/x",{headers:{origin:"https://evil.example"}}))).toThrow("ACCESS_DENIED");expect(()=>checkOrigin(new Request("http://localhost:3000/api/x",{headers:{origin:"http://localhost:3000"}}))).not.toThrow()});
 });
 import {totp} from "../src/server/security/admin";
+import {validatePassword} from "../src/server/security/password";
+it("requires at least 8 characters with an uppercase letter, a digit and a symbol",()=>{expect(()=>validatePassword("Abcdef1!")).not.toThrow();for(const weak of ["Abcde1!","abcdef1!","Abcdefg!","Abcdef12","Abcdef1 "])expect(()=>validatePassword(weak)).toThrow("WEAK_PASSWORD")});
 it("validates the standard TOTP counter vector",()=>expect(totp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",1)).toBe("287082"));
 
 
