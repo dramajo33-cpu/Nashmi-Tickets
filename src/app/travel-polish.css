@@ -922,3 +922,10 @@
 @media(max-width:760px){.nt-storefront .customer-header-link{width:34px;height:34px;min-height:34px;padding:0;flex-shrink:0}.nt-storefront .customer-header-link span{display:none}.customer-account-card{padding:18px}}
 @media(max-width:420px){.nt-storefront .header-controls{gap:4px}.nt-storefront .jet-brand{gap:4px}.nt-storefront .jet-brand>span{font-size:13px}.nt-storefront .jet-brand img{width:29px;height:29px}}
 @media(max-width:350px){.nt-storefront .customer-header-link{width:30px;height:30px;min-height:30px}.nt-storefront .jet-brand>span{font-size:11px}}
+@media(max-width:355px){
+ .nt-storefront .nav-wrap .header-controls :is(.theme-toggle,.currency-select,.language,.menu-toggle,.customer-header-link){width:30px;height:30px;min-width:30px;min-height:30px;flex:0 0 30px}
+ .nt-storefront .nav-wrap .header-controls .currency-select select,.nt-storefront .nav-wrap .header-controls .language{font-size:10px}
+ .nt-storefront .nav-wrap .jet-brand{gap:4px;flex-shrink:0}
+ .nt-storefront .nav-wrap .jet-brand img{width:24px;height:24px}
+ .nt-storefront .nav-wrap .jet-brand>span{font-size:11px}
+}
