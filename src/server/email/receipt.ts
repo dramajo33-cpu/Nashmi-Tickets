@@ -24,6 +24,7 @@ export function renderBookingEmail(b:ReceiptBooking,d:ReceiptDetails,kind:Notifi
  if(names.length)lines.push(t("أسماء المسافرين","Travelers")+": "+names.map(x=>x.firstName+" "+x.lastName).join(", "));
  if(s.baggage?.length)lines.push(t("الأمتعة المشمولة","Included baggage")+": "+s.baggage.map(x=>[x.type,x.pieces!==undefined?x.pieces+" "+t("قطعة","pieces"):"",x.weight!==undefined?x.weight+" kg":""].filter(Boolean).join(" ")).join("; "));
  if(s.addedBaggage?.length)lines.push(t("الأمتعة الإضافية","Additional baggage")+": "+s.addedBaggage.map(x=>x.quantity+" × "+x.name+" ("+t("مسافر","Traveler")+" "+(x.passengerIndex+1)+")").join("; "));
+ if(s.addedSeats?.length)lines.push(t("المقاعد المختارة","Selected seats")+": "+s.addedSeats.map(x=>x.name+" ("+t("مسافر","Traveler")+" "+(x.passengerIndex+1)+")").join("; "));
  if(b.kind==="flights")lines.push(b.ticketStatus==="TICKETED"?t("حالة التذكرة: تم تأكيد الإصدار.","Ticket status: issuance confirmed."):t("حالة التذكرة: لم يؤكد الإصدار بعد. هذه الرسالة ليست تذكرة سفر.","Ticket status: issuance not yet verified. This receipt is not a travel ticket."));
  lines.push(t("يمكنك متابعة الحالة من قسم حجوزاتي أو التواصل مع الدعم.","Track the status in My bookings or contact support."),"Nashmi Tickets");
  return {subject,text:lines.join("\n\n")};

@@ -4,36 +4,51 @@ import type {Money} from "../pricing/money";
 import {z} from "zod";
 export const selectionSchema=z.array(z.object({key:z.string().uuid(),passengerIndex:z.number().int().min(0).max(20),quantity:z.number().int().min(1).max(10)})).max(100);
 export type Selection=z.infer<typeof selectionSchema>[number];
-export type BagOption={key:string;serviceId:string;name:string;bagType:string;weight?:number;segmentKey?:string;passengerType:string;maxQuantity:number;price:Money};
+export type BagOption={key:string;serviceId:string;name:string;category?:"baggage"|"seat";seatNumber?:string;bagType:string;weight?:number;segmentKey?:string;passengerType:string;maxQuantity:number;price:Money};
 export type ExtraState={options:BagOption[];passengerTypes:number[];selected:Selection[];version:number;expiresAt?:number};
 export type ExtrasView=Omit<ExtraState,"options">&{options:Omit<BagOption,"serviceId">[]};
 export function readCatalog(raw:any,currency:string,key:()=>string):BagOption[]{
- if(!Array.isArray(raw?.groups)){console.info("baggage_catalog",JSON.stringify({present:raw!=null,groupsArray:false}));return [];}
+ if(!Array.isArray(raw?.groups)){console.info("ancillary_catalog",JSON.stringify({present:raw!=null,groupsArray:false}));return [];}
  const options:BagOption[]=[];const seen=new Set<string>();const rejected={group:0,service:0,passenger:0,currency:0,price:0};
  for(const g of raw.groups){
-  if(g?.available===false||String(g?.category??g?.type).toLowerCase()!=="baggage"||!Array.isArray(g.services)){rejected.group++;continue;}
+  const category=String(g?.category??g?.type).toLowerCase();
+  if(g?.available===false||!["baggage","seat"].includes(category)||!Array.isArray(g.services)){rejected.group++;continue;}
   for(const s of g.services){
-   if(s?.available===false||typeof s?.serviceId!=="string"||seen.has(s.serviceId)||String(s.category??g.category??g.type).toLowerCase()!=="baggage"){rejected.service++;continue;}
+   if(s?.available===false||typeof s?.serviceId!=="string"||seen.has(s.serviceId)||String(s.category??g.category??g.type).toLowerCase()!==category){rejected.service++;continue;}
    const passengerType=String(s.passengerType??"").toUpperCase();
    if(!["ALL","ADT","CHD","INF"].includes(passengerType)){rejected.passenger++;continue;}
    try{
     const price=money(s.pricing?.display?.amount,s.pricing?.display?.currency);
     if(price.currency!==currency){rejected.currency++;continue;}
     const bag=s.metadata?.baggage??{};const max=bag.maxQuantity??s.maxQuantity;
-    options.push({key:key(),serviceId:s.serviceId,name:safe(s.name),bagType:safe(bag.bagType),segmentKey:safe(s.segmentKey??g.segmentKey)||undefined,passengerType,maxQuantity:Number.isInteger(max)&&max>0?Math.min(max,10):1,price,weight:typeof bag.weightKg==="number"&&Number.isFinite(bag.weightKg)&&bag.weightKg>0?bag.weightKg:undefined});
+    const segmentKey=safe(s.segmentKey??g.segmentKey)||undefined;
+    if(category==="seat"){
+     const seat=s.metadata?.seat??{};
+     if(seat.available===false){rejected.service++;continue;}
+     const number=String(seat.seatNumber??seat.number??seat.designator??(seat.row!=null&&seat.column!=null?String(seat.row)+String(seat.column):"")).toUpperCase();
+     const seatNumber=/^[0-9]{1,3}[A-Z]$/.test(number)?number:safe(s.name).match(/\b(?:Seat\s+)?([0-9]{1,3}[A-Z])\b/i)?.[1]?.toUpperCase();
+     if(!seatNumber||!segmentKey){rejected.service++;continue;}
+     options.push({key:key(),serviceId:s.serviceId,name:safe(s.name),category:"seat",seatNumber,bagType:"",segmentKey,passengerType,maxQuantity:1,price});seen.add(s.serviceId);continue;
+    }
+    options.push({key:key(),serviceId:s.serviceId,name:safe(s.name),category:"baggage",bagType:safe(bag.bagType),segmentKey:safe(s.segmentKey??g.segmentKey)||undefined,passengerType,maxQuantity:Number.isInteger(max)&&max>0?Math.min(max,10):1,price,weight:typeof bag.weightKg==="number"&&Number.isFinite(bag.weightKg)&&bag.weightKg>0?bag.weightKg:undefined});
     seen.add(s.serviceId);
    }catch{rejected.price++;/* never expose unpriced services */}
   }
  }
- console.info("baggage_catalog",JSON.stringify({groups:raw.groups.length,accepted:options.length,rejected}));
+ console.info("ancillary_catalog",JSON.stringify({groups:raw.groups.length,accepted:options.length,rejected}));
  return options;
 }
 export function eligible(option:Pick<BagOption,"passengerType">,type:number){return option.passengerType==="ALL"||option.passengerType===["ADT","CHD","INF"][type]}
 export function validateSelections(state:ExtraState,selected:Selection[]){
- const seen=new Set<string>();
+ const seen=new Set<string>(),seatsByPassenger=new Set<string>(),seatsByPlace=new Set<string>();
  return selected.map(s=>{
   const option=state.options.find(x=>x.key===s.key),id=s.key+":"+s.passengerIndex;
   if(!option||seen.has(id)||!Number.isInteger(s.passengerIndex)||!Number.isInteger(s.quantity)||s.quantity<1||s.quantity>option.maxQuantity||s.passengerIndex<0||s.passengerIndex>=state.passengerTypes.length||!eligible(option,state.passengerTypes[s.passengerIndex]))throw new AppError("EXTRAS_INVALID",400);
+  if(option.category==="seat"){
+   const person=option.segmentKey+":"+s.passengerIndex,place=option.segmentKey+":"+option.seatNumber;
+   if(s.quantity!==1||!option.segmentKey||!option.seatNumber||seatsByPassenger.has(person)||seatsByPlace.has(place))throw new AppError("EXTRAS_INVALID",400);
+   seatsByPassenger.add(person);seatsByPlace.add(place);
+  }
   seen.add(id);return {serviceId:option.serviceId,passengerIndex:s.passengerIndex,quantity:s.quantity};
  })
 }
@@ -43,7 +58,8 @@ export function sameSelections(a:Selection[],b:Selection[]){const str=(items:Sel
 
 // Nuitee may replace the service ID and display name after repricing. Preserve identity
 // only when a single equivalent bag exists on the same segment and passenger type.
-export function bagIdentity(x:Pick<BagOption,"bagType"|"weight"|"segmentKey"|"passengerType"|"name">){
+export function bagIdentity(x:Pick<BagOption,"bagType"|"weight"|"segmentKey"|"passengerType"|"name"|"category"|"seatNumber">){
+ if(x.category==="seat")return JSON.stringify(["seat",x.seatNumber,x.segmentKey,x.passengerType]);
  return JSON.stringify([x.bagType.trim().toLowerCase(),x.weight??null,x.segmentKey??null,x.passengerType,x.weight==null?x.name.trim().toLowerCase():""])
 }
 export function reconcileCatalog(previous:BagOption[],fresh:BagOption[],selected:Selection[]){

@@ -22,13 +22,13 @@ export function parseNationalPhone(value:string,country:string){
 }
 type Option=ExtrasView["options"][number];
 // Prefer the provider key, otherwise match a unique comparable bag on the same segment.
-function identity(o:Option){return JSON.stringify([o.bagType.trim().toLowerCase(),o.weight??null,o.segmentKey??null,o.passengerType,o.weight==null?o.name.trim().toLowerCase():""])}
+function identity(o:Option){if(o.category==="seat")return JSON.stringify(["seat",o.seatNumber,o.segmentKey,o.passengerType]);return JSON.stringify([o.bagType.trim().toLowerCase(),o.weight??null,o.segmentKey??null,o.passengerType,o.weight==null?o.name.trim().toLowerCase():""])}
 export function remapBagSelections(old:ExtrasView,next:ExtrasView,draft:Selection[]){
  return draft.flatMap(s=>{
   const before=old.options.find(o=>o.key===s.key);
   if(!before)return [];
   const matches=next.options.filter(o=>identity(o)===identity(before));
   const option=next.options.find(o=>o.key===s.key)??(matches.length===1&&old.options.filter(o=>identity(o)===identity(before)).length===1?matches[0]:undefined);
-  return option&&s.quantity<=option.maxQuantity&&s.passengerIndex<next.passengerTypes.length?[{...s,key:option.key}]:[];
+  return option&&s.quantity<=option.maxQuantity&&s.passengerIndex<next.passengerTypes.length&&(option.passengerType==="ALL"||option.passengerType===["ADT","CHD","INF"][next.passengerTypes[s.passengerIndex]])?[{...s,key:option.key}]:[];
  });
 }

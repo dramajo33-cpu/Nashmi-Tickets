@@ -141,7 +141,8 @@ export async function updateExtras(id:string,owner:string,version:number,selecte
   const options=fresh?reconcileCatalog(state.options,fresh,selected):state.options;
   const exp=Date.parse(r.servicesAttachable?.expiresAt??"");
   const next={...state,options,selected,version:state.version+1,expiresAt:Number.isFinite(exp)?exp:state.expiresAt};
-  const summary={...(b.summary as OfferSummary),price,addedBaggage:selected.map(x=>({name:state.options.find(y=>y.key===x.key)!.name,quantity:x.quantity,passengerIndex:x.passengerIndex}))};
+  const chosen=selected.map(x=>({option:state.options.find(y=>y.key===x.key)!,quantity:x.quantity,passengerIndex:x.passengerIndex}));
+  const summary={...(b.summary as OfferSummary),price,addedBaggage:chosen.filter(x=>x.option.category!=="seat").map(x=>({name:x.option.name,quantity:x.quantity,passengerIndex:x.passengerIndex})),addedSeats:chosen.filter(x=>x.option.category==="seat").map(x=>({name:x.option.name,quantity:x.quantity,passengerIndex:x.passengerIndex}))};
   const updated=await patch(b.id,{status:"EXTRAS_PENDING",price:String(price.amount),summary,transactionId:r.transactionId,paymentSecret:await seal(r.secretKey),encryptedDetails:await seal({...d,ancillaries:next})});
   return extrasView(updated);
  }catch{await patch(b.id,{status:"EXTRAS_UNKNOWN",paymentSecret:null});throw new AppError("EXTRAS_UNCERTAIN",409)}
