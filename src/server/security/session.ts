@@ -24,8 +24,11 @@ export async function authorizePreview(code:string){
  const c=config();if(!c.PREVIEW_ACCESS_CODE||!equal(hash("preview:"+code),hash("preview:"+c.PREVIEW_ACCESS_CODE)))throw new AppError("ACCESS_DENIED",403);
  (await cookies()).set("nt_preview",sign(hash("preview:"+c.PREVIEW_ACCESS_CODE)),{...opts(),maxAge:86400*7});
 }
-export async function customerIdentity(){const raw=unsign((await cookies()).get("nt_customer")?.value);if(!raw)return null;try{const p=JSON.parse(raw);return p.expires>Date.now()&&typeof p.emailHash==="string"?p:null}catch{return null}}
-export async function setCustomer(emailHash:string){(await cookies()).set("nt_customer",sign(JSON.stringify({emailHash,expires:Date.now()+86400000})),{...opts(),maxAge:86400})}
+// Customer authentication uses opaque, revocable database sessions (v2).
+export const customerCookieOptions=opts;
+export async function rotateCustomerOwner(){const token=randomBytes(32).toString("hex"),jar=await cookies();jar.set("nt_session",sign(token),{...opts(),maxAge:86400*30});jar.set("nt_customer","",{...opts(),maxAge:0});jar.set("nt_active_booking","",{...opts(),maxAge:0});return hash("session:"+token)}
+export async function grantActiveBooking(owner:string,id:string){const jar=await cookies();let items:{id:string;expires:number}[]=[];try{const p=JSON.parse(unsign(jar.get("nt_active_booking")?.value)??"null");if(p?.owner===owner&&Array.isArray(p.items))items=p.items.filter((x:any)=>typeof x.id==="string"&&x.expires>Date.now()&&x.id!==id).slice(0,4)}catch{}items.unshift({id,expires:Date.now()+86400000});jar.set("nt_active_booking",sign(JSON.stringify({owner,items})),{...opts(),maxAge:86400})}
+export async function activeBookingAllowed(owner:string,id:string){try{const p=JSON.parse(unsign((await cookies()).get("nt_active_booking")?.value)??"null");return p?.owner===owner&&Array.isArray(p.items)&&p.items.some((x:any)=>x.id===id&&x.expires>Date.now())}catch{return false}}
 export function createOtp(){return randomInt(100000,1000000).toString()}
 async function key(){const v=config().PII_ENCRYPTION_KEY;if(!v)throw new AppError("NOT_CONFIGURED",503);const bytes=new Uint8Array(Buffer.from(v,"hex"));return crypto.subtle.importKey("raw",bytes,{name:"AES-GCM"},false,["encrypt","decrypt"])}
 // Portable Web Crypto works on Node and Workers. The envelope retains the original

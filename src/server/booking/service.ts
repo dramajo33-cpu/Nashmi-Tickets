@@ -25,7 +25,7 @@ export function publicBooking(b:Row){return {id:b.id,kind:b.kind,status:b.status
 async function event(b:Row){await db().insert(bookingEvents).values({id:randomUUID(),bookingId:b.id,status:b.status,paymentStatus:b.paymentStatus})}
 async function patch(id:string,values:Partial<typeof bookings.$inferInsert>){const [b]=await db().update(bookings).set({...values,updatedAt:new Date()}).where(eq(bookings.id,id)).returning();await event(b);return b}
 export async function ownedBooking(id:string,owner:string,emailHash?:string){
- const [b]=await db().select().from(bookings).where(and(eq(bookings.id,id),emailHash?or(eq(bookings.owner,owner),eq(bookings.emailHash,emailHash)):eq(bookings.owner,owner))).limit(1);
+ const [b]=await db().select().from(bookings).where(and(eq(bookings.id,id),emailHash?eq(bookings.emailHash,emailHash):eq(bookings.owner,owner))).limit(1);
  if(!b)throw new AppError("NOT_FOUND",404);return b;
 }
 // Failed/unexpired-unpaid checkout records remain available to administrators
@@ -37,7 +37,7 @@ export function canRestartUnpaid(b:AttemptState,now=Date.now()){
  return !!b.expiresAt&&b.expiresAt.getTime()<=now&&((b.status==="EXTRAS_PENDING"&&b.paymentStatus==="NONE")||(b.status==="PAYMENT_PENDING"&&b.paymentStatus==="READY"));
 }
 export async function listBookings(owner:string,emailHash?:string){
- const ownership=emailHash?or(eq(bookings.owner,owner),eq(bookings.emailHash,emailHash)):eq(bookings.owner,owner);
+ if(!emailHash)throw new AppError("AUTH_REQUIRED",401); const ownership=eq(bookings.emailHash,emailHash);
  const visible=sql`NOT (${bookings.providerId} IS NULL AND ${bookings.reference} IS NULL AND ${bookings.ticketStatus}='NOT_ISSUED' AND ((${bookings.paymentStatus}='NONE' AND ${bookings.status} IN ('PREBOOK_FAILED','PRICE_CHANGED','EXTRAS_UNKNOWN')) OR (COALESCE(${bookings.expiresAt} <= now(),false) AND ((${bookings.status}='EXTRAS_PENDING' AND ${bookings.paymentStatus}='NONE') OR (${bookings.status}='PAYMENT_PENDING' AND ${bookings.paymentStatus}='READY')))))`;
  return (await db().select().from(bookings).where(and(ownership,visible)).orderBy(desc(bookings.createdAt)).limit(100)).map(publicBooking);
 }
@@ -114,13 +114,13 @@ async function extrasState(b:Row){
  return {...details,ancillaries:details.ancillaries}
 }
 async function extrasView(b:Row){const d=await extrasState(b);return {booking:publicBooking(b),extras:publicExtras(d.ancillaries),paymentReady:false}}
-export async function getExtras(id:string,owner:string){return extrasView(await ownedBooking(id,owner))}
+export async function getExtras(id:string,owner:string,emailHash?:string){return extrasView(await ownedBooking(id,owner,emailHash))}
 async function claimExtras(b:Row,status:string,paymentStatus?:string){
  const [claimed]=await db().update(bookings).set({status,updatedAt:new Date(),...(paymentStatus?{paymentStatus}:{})}).where(and(eq(bookings.id,b.id),eq(bookings.status,"EXTRAS_PENDING"),eq(bookings.encryptedDetails,b.encryptedDetails!))).returning();
  if(!claimed)throw new AppError("EXTRAS_CHANGED",409);return claimed;
 }
-export async function updateExtras(id:string,owner:string,version:number,selected:Selection[]){
- ensureSettlement();const b=await ownedBooking(id,owner),d=await extrasState(b),state=d.ancillaries;
+export async function updateExtras(id:string,owner:string,version:number,selected:Selection[],emailHash?:string){
+ ensureSettlement();const b=await ownedBooking(id,owner,emailHash),d=await extrasState(b),state=d.ancillaries;
  if(state.version!==version)throw new AppError("EXTRAS_CHANGED",409);
  const selectedServices=validateSelections(state,selected);
  if(sameSelections(state.selected,selected))return extrasView(b);
@@ -147,21 +147,21 @@ export async function updateExtras(id:string,owner:string,version:number,selecte
   return extrasView(updated);
  }catch{await patch(b.id,{status:"EXTRAS_UNKNOWN",paymentSecret:null});throw new AppError("EXTRAS_UNCERTAIN",409)}
 }
-export async function confirmExtras(id:string,owner:string,version:number){
- ensureSettlement();const b=await ownedBooking(id,owner),d=await extrasState(b);
+export async function confirmExtras(id:string,owner:string,version:number,emailHash?:string){
+ ensureSettlement();const b=await ownedBooking(id,owner,emailHash),d=await extrasState(b);
  if(d.ancillaries.version!==version)throw new AppError("EXTRAS_CHANGED",409);
  if(!b.paymentSecret||!b.transactionId)throw new AppError("PAYMENT_UNAVAILABLE",409);
  const updated=await claimExtras(b,"PAYMENT_PENDING","READY");await event(updated);return paymentView(updated)
 }
-export async function reopenExtras(id:string,owner:string,revision:string){
- ensureSettlement();const b=await ownedBooking(id,owner);
+export async function reopenExtras(id:string,owner:string,revision:string,emailHash?:string){
+ ensureSettlement();const b=await ownedBooking(id,owner,emailHash);
  if(b.status==="EXTRAS_PENDING")return extrasView(b);
  if(!b.transactionId||revision!==hash("payment:"+b.transactionId)||b.kind!=="flights"||b.status!=="PAYMENT_PENDING"||b.paymentStatus!=="READY"||!b.expiresAt||b.expiresAt.getTime()<=Date.now())throw new AppError("BOOKING_IN_PROGRESS",409);
  const [updated]=await db().update(bookings).set({status:"EXTRAS_PENDING",paymentStatus:"NONE",updatedAt:new Date()}).where(and(eq(bookings.id,id),eq(bookings.status,"PAYMENT_PENDING"),eq(bookings.paymentStatus,"READY"),eq(bookings.transactionId,b.transactionId!))).returning();
  if(!updated)throw new AppError("BOOKING_IN_PROGRESS",409);await event(updated);return extrasView(updated)
 }
-export async function paymentSession(id:string,owner:string,revision?:string){
- ensureSettlement();let b=await ownedBooking(id,owner);
+export async function paymentSession(id:string,owner:string,revision?:string,emailHash?:string){
+ ensureSettlement();let b=await ownedBooking(id,owner,emailHash);
  if(b.status!=="PAYMENT_PENDING"||!b.paymentSecret||!b.expiresAt||b.expiresAt.getTime()<Date.now())throw new AppError("OFFER_UNAVAILABLE",409);
  if(!b.transactionId||revision!==hash("payment:"+b.transactionId))throw new AppError("BOOKING_IN_PROGRESS",409);
  if(b.paymentStatus==="READY"){
@@ -209,13 +209,13 @@ async function notifyBooking(updated:Row,details?:Details){
   try{await bookingNotification(updated,details,updated.status==="CONFIRMED"?"confirmation":"payment")}catch{/* Email failure must never reverse payment or booking state. */}
  }
 }
-export async function finalize(id:string,owner:string){
- const b=await ownedBooking(id,owner);ensureSettlement();
+export async function finalize(id:string,owner:string,emailHash?:string){
+ const b=await ownedBooking(id,owner,emailHash);ensureSettlement();
  if(b.status!=="PAYMENT_PENDING"||b.paymentStatus!=="AWAITING_CUSTOMER")return publicBooking(b);
  // A browser return is not proof of payment. Only Book with the stored transactionId can confirm it.
  // An atomic claim ensures at most one call; ambiguous outcomes remain pending for reconciliation.
  const [claimed]=await db().update(bookings).set({status:"BOOKING_PENDING",paymentStatus:"VERIFYING",updatedAt:new Date()}).where(and(eq(bookings.id,id),eq(bookings.status,"PAYMENT_PENDING"),eq(bookings.paymentStatus,"AWAITING_CUSTOMER"))).returning();
- if(!claimed)return publicBooking(await ownedBooking(id,owner));
+ if(!claimed)return publicBooking(await ownedBooking(id,owner,emailHash));
  await event(claimed).catch(()=>console.warn("booking_event_failed"));
  try{
   const payment={method:"TRANSACTION_ID",transactionId:b.transactionId};
@@ -233,7 +233,7 @@ export async function finalize(id:string,owner:string){
    }catch{/* Persist Book and let the scheduled reader retry. */}
   }
   return await applyProviderResult(claimed,r)
- }catch{await db().update(bookings).set({paymentSecret:null}).where(and(eq(bookings.id,id),eq(bookings.status,"BOOKING_PENDING"),eq(bookings.paymentStatus,"VERIFYING")));return publicBooking(await ownedBooking(id,owner))}
+ }catch{await db().update(bookings).set({paymentSecret:null}).where(and(eq(bookings.id,id),eq(bookings.status,"BOOKING_PENDING"),eq(bookings.paymentStatus,"VERIFYING")));return publicBooking(await ownedBooking(id,owner,emailHash))}
 }
 export async function refresh(id:string,owner:string,emailHash?:string){
  const b=await ownedBooking(id,owner,emailHash);return reconcile(b)
