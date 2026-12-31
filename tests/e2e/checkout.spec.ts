@@ -63,7 +63,9 @@ test("mobile checkout retains fields and bags, links policies, and renders the S
  await page.getByRole("button",{name:"ادفع الآن"}).click();
  const sdkButton=page.locator(".lp-submit-button");
  await expect(sdkButton).toBeVisible();
- await expect(sdkButton).toHaveCSS("background-color","rgb(47, 59, 171)");
+ await expect(sdkButton).toHaveCSS("background-color","rgb(255, 196, 0)");
+ await expect(page.locator(".payment-polished")).toHaveClass(/payment-started/);
+ await expect(page.locator(".payment-charge strong")).toHaveText(/130\.00\s*USD/);
  await expect(page.getByRole("button",{name:"الرجوع إلى الخدمات الإضافية"})).toHaveCount(0);
  expect(checkoutCount).toBe(2);
 });
