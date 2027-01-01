@@ -21,23 +21,25 @@ export function policy(rates:any[]){return rates.map(r=>{
 })}
 export function hotelFees(rates:any[]){return rates.flatMap(r=>(r.retailRate?.taxesAndFees??[]).filter((f:any)=>Number.isFinite(f.amount)&&f.amount>=0&&typeof f.currency==="string"&&/^[A-Z]{3}$/.test(f.currency)).map((f:any)=>({amount:f.amount,currency:f.currency,included:typeof f.included==="boolean"?f.included:null,description:safe(f.description)})))}
 export {segment,normalizeBaggage} from "./flight-model";
-async function token(offerId:string,summary:OfferSummary,input:SearchInput,owner:string,markup:number,expiration?:string):Promise<Offer>{
+async function token(offerId:string,summary:OfferSummary,input:SearchInput,owner:string,markup:number,expiration?:string,requestedMargins?:StoredOffer["requestedMargins"]):Promise<Offer>{
  const providerExpiry=Date.parse(expiration??"");const expires=Math.min(Date.now()+9*60_000,Number.isFinite(providerExpiry)?providerExpiry:Infinity);
- const payload:StoredOffer={providerOfferId:offerId,summary,input,owner,expires,markup};return {summary,token:await seal(payload)}
+ const payload:StoredOffer={providerOfferId:offerId,summary,input,owner,expires,markup,...(requestedMargins?{requestedMargins}:{})};return {summary,token:await seal(payload)}
 }
 export async function readOffer(value:string,owner:string):Promise<StoredOffer>{
  try{const o=await unseal<StoredOffer>(value);if(o.owner!==owner||o.expires<Date.now()||!o.providerOfferId)throw new Error();return o}catch{throw new AppError("OFFER_UNAVAILABLE",409)}
 }
 type RawOffer={id:string;summary:OfferSummary;expiration?:string};
 type HotelPage={offset:number;hasMore:boolean;propertiesChecked:number};
+export function selectedMarkup(c:{markup:number;serviceMarkups?:{flights?:number;hotels?:number;bags?:number;seats?:number;adventures?:number}},kind:SearchInput["kind"]){return c.serviceMarkups?.[kind]??c.markup}
+export function flightMargins(c:{markup:number;serviceMarkups?:{flights?:number;bags?:number;seats?:number}}){return {rateSearch:selectedMarkup(c,"flights"),...(c.serviceMarkups?.bags!==undefined?{bags:c.serviceMarkups.bags}:{}),...(c.serviceMarkups?.seats!==undefined?{seats:c.serviceMarkups.seats}:{})}}
 async function collect(input:SearchInput,c:Awaited<ReturnType<typeof getSettings>>["value"],page?:HotelPage):Promise<RawOffer[]>{
- const markup=c.markup;if(!c.currencies.includes(input.currency))throw new AppError("INVALID_INPUT",400);
+ const markup=selectedMarkup(c,input.kind);if(!c.currencies.includes(input.currency))throw new AppError("INVALID_INPUT",400);
  // USD is the confirmed checkout currency. Display conversions use FX, never change the intent.
  if(input.kind==="adventures")throw new AppError("SERVICE_UNAVAILABLE",409);
  if(input.kind==="flights"){
   if(!c.flights)throw new AppError("SERVICE_UNAVAILABLE",409);
   const legs=[{origin:input.origin,destination:input.destination,date:input.date,direction:"OUTBOUND"},...(input.returnDate?[{origin:input.destination,destination:input.origin,date:input.returnDate,direction:"INBOUND"}]:[])];
-  const r=await provider("/flights/rates",{legs,adults:input.adults,children:input.children,infants:input.infants,cabinClass:input.cabin,currency:"USD",country:"JO",margin:{rateSearch:markup}});
+  const r=await provider("/flights/rates",{legs,adults:input.adults,children:input.children,infants:input.infants,cabinClass:input.cabin,currency:"USD",country:"JO",margin:flightMargins(c)});
   const out:{id:string;summary:OfferSummary;expiration?:string}[]=[];
   for(const group of r.data??[])for(const j of group.journeys??[]){
    const segs=checkedSegments(j.segments);
@@ -74,7 +76,7 @@ async function collect(input:SearchInput,c:Awaited<ReturnType<typeof getSettings
    const price=money(room.offerRetailRate?.amount,room.offerRetailRate?.currency);
    if(price.currency!=="USD")continue;
    const p=policy(rates);const listing=hotelListing(info);
-   const summary:OfferSummary={kind:"hotels",title:safe(info.name)||h.hotelId,...hotelHeadline(roomRates),hotelId:h.hotelId,date:input.date,endDate:input.checkout,price,refundable:p.every(x=>x.tag==="RFN")?true:p.some(x=>x.tag==="NRFN")?false:null,policy:p,fees:hotelFees(rates),...listing,hotelRoomRates:roomRates,hotelCity:input.city,stayRooms:input.rooms,stayGuests:input.adults+input.childrenAges.length,commission:rates.every((x:any)=>Array.isArray(x.commission))?{amount:rates.flatMap((x:any)=>x.commission).filter((x:any)=>x.currency===price.currency&&typeof x.amount==="number"&&Number.isFinite(x.amount)&&x.amount>=0).reduce((a:number,x:any)=>a+x.amount,0),currency:price.currency}:undefined};
+   const summary:OfferSummary={kind:"hotels",title:safe(info.name)||h.hotelId,...hotelHeadline(roomRates),hotelId:h.hotelId,date:input.date,endDate:input.checkout,price,refundable:p.every(x=>x.tag==="RFN")?true:p.some(x=>x.tag==="NRFN")?false:null,policy:p,fees:hotelFees(rates),...listing,hotelRoomRates:roomRates,hotelCity:input.city,stayRooms:input.rooms,stayGuests:input.adults+input.childrenAges.length,commission:rates.length&&rates.every((x:any)=>Array.isArray(x.commission)&&x.commission.length>0&&x.commission.every((v:any)=>v.currency===price.currency&&typeof v.amount==="number"&&Number.isFinite(v.amount)&&v.amount>=0))?{amount:rates.flatMap((x:any)=>x.commission).reduce((a:number,x:any)=>a+x.amount,0),currency:price.currency}:undefined};
    group.push({id:room.offerId,summary});
   }catch{/* skip invalid */}}
   if(group.length)groups.push(group.sort((a,b)=>a.summary.price.amount-b.summary.price.amount));
@@ -87,5 +89,5 @@ async function collect(input:SearchInput,c:Awaited<ReturnType<typeof getSettings
 
 export async function search(input:SearchInput,owner:string):Promise<{offers:Offer[];markup:number;hotelPage?:HotelPage}>{
  const {value:c}=await getSettings();const hotelPage=input.kind==="hotels"?{offset:input.offset??0,hasMore:false,propertiesChecked:0}:undefined;const offers=await collect(input,c,hotelPage);
- return {offers:await Promise.all(offers.map(o=>token(o.id,o.summary,input,owner,c.markup,o.expiration))),markup:c.markup,hotelPage}
+ const markup=selectedMarkup(c,input.kind);return {offers:await Promise.all(offers.map(o=>token(o.id,o.summary,input,owner,markup,o.expiration,input.kind==="flights"?flightMargins(c):undefined))),markup,hotelPage}
 }
