@@ -22,14 +22,15 @@ import {provider} from "../providers/nuitee/client";
 import {flightPrice,money,policy,hotelFees,readOffer} from "../providers/nuitee/search";
 import type {CheckoutInput} from "../providers/nuitee/validation";
 import type {OfferSummary,StoredOffer} from "../providers/nuitee/types";
-import {sameMoney,round} from "../pricing/money";
+import {sameMoney,round,minor,type Money} from "../pricing/money";
 import {readCatalog,reconcileCatalog,validateSelections,publicExtras,sameSelections,type ExtraState,type Selection} from "./ancillaries";
 type Row=typeof bookings.$inferSelect;
 type Details=ReceiptDetails & {contact:CheckoutInput["contact"];guests:CheckoutInput["guests"];language:string;inputHash?:string;requestedMargins?:StoredOffer["requestedMargins"];ancillaries?:ExtraState;paymentPublishableKey?:string};
 function data(j:any){return Array.isArray(j.data)?j.data[0]:j.data}
 async function ensureEnabled(kind:string){const c=config(),{value:s}=await getSettings();if(!c.bookingAllowed||!(kind==="flights"?s.flights:kind==="hotels"?s.hotels:false))throw new AppError("SERVICE_UNAVAILABLE",409)}
 function ensureSettlement(){if(!config().bookingAllowed)throw new AppError("SERVICE_UNAVAILABLE",409)}
-export function publicBooking(b:Row){return {id:b.id,kind:b.kind,status:b.status,paymentStatus:b.paymentStatus==="REFUND_ISSUED"&&(!b.cancellationDetails||!verifiedTransfer(b.cancellationDetails))?"REFUND_REVIEW":b.paymentStatus,ticketStatus:b.ticketStatus,reference:b.reference,price:{amount:Number(b.price),currency:b.currency},summary:{...(b.summary as StoredBookingSummary),providerPrivate:undefined,providerUpdates:(b.summary as StoredBookingSummary).providerUpdates?{...(b.summary as StoredBookingSummary).providerUpdates,checkinSource:undefined}:undefined},cancellation:b.cancellationDetails?{...b.cancellationDetails,providerAudit:undefined,history:undefined}:b.cancellationDetails,refund:b.refund===null?null:{amount:Number(b.refund),currency:b.refundCurrency},expiresAt:b.expiresAt,createdAt:b.createdAt,paymentRevision:b.transactionId?hash("payment:"+b.transactionId):undefined}}
+function paymentRevision(b:Row){return b.transactionId?hash("payment:"+b.transactionId+":"+b.currency+":"+minor(Number(b.price),b.currency)):undefined}
+export function publicBooking(b:Row){return {id:b.id,kind:b.kind,status:b.status,paymentStatus:b.paymentStatus==="REFUND_ISSUED"&&(!b.cancellationDetails||!verifiedTransfer(b.cancellationDetails))?"REFUND_REVIEW":b.paymentStatus,ticketStatus:b.ticketStatus,reference:b.reference,price:{amount:Number(b.price),currency:b.currency},summary:{...(b.summary as StoredBookingSummary),providerPrivate:undefined,providerUpdates:(b.summary as StoredBookingSummary).providerUpdates?{...(b.summary as StoredBookingSummary).providerUpdates,checkinSource:undefined}:undefined},cancellation:b.cancellationDetails?{...b.cancellationDetails,providerAudit:undefined,history:undefined}:b.cancellationDetails,refund:b.refund===null?null:{amount:Number(b.refund),currency:b.refundCurrency},expiresAt:b.expiresAt,createdAt:b.createdAt,paymentRevision:paymentRevision(b)}}
 async function event(b:Row){await db().insert(bookingEvents).values({id:randomUUID(),bookingId:b.id,status:b.status,paymentStatus:b.paymentStatus})}
 async function patch(id:string,values:Partial<typeof bookings.$inferInsert>){const [b]=await db().update(bookings).set({...values,updatedAt:new Date()}).where(eq(bookings.id,id)).returning();await event(b);return b}
 export async function ownedBooking(id:string,owner:string,emailHash?:string){
@@ -167,14 +168,39 @@ export async function confirmExtras(id:string,owner:string,version:number,emailH
  ensureSettlement();const b=await ownedBooking(id,owner,emailHash),d=await extrasState(b);
  if(d.ancillaries.version!==version)throw new AppError("EXTRAS_CHANGED",409);
  if(!b.paymentSecret||!b.transactionId)throw new AppError("PAYMENT_UNAVAILABLE",409);
- const updated=await claimExtras(b,"PAYMENT_PENDING","READY");await event(updated);return paymentView(updated)
+ // Finalize the payable amount before showing the payment screen. Only a
+ // provider-confirmed cent correction is allowed; never increase a Stripe intent locally.
+ const check=await readPayment(b);
+ const corrected=check==="mismatch"?await recoverFlightCentPrice(b):null;
+ if(check!=="retryable"&&!corrected)throw new AppError("PAYMENT_UNAVAILABLE",409);
+ const [updated]=await db().update(bookings).set({status:"PAYMENT_PENDING",paymentStatus:"READY",updatedAt:new Date(),...(corrected?{price:String(corrected.amount),summary:{...(b.summary as OfferSummary),price:corrected}}:{})}).where(and(eq(bookings.id,b.id),eq(bookings.status,"EXTRAS_PENDING"),eq(bookings.paymentStatus,"NONE"),eq(bookings.encryptedDetails,b.encryptedDetails!),eq(bookings.transactionId,b.transactionId),eq(bookings.updatedAt,b.updatedAt),sql`${bookings.expiresAt}>now() AND ${bookings.providerId} IS NULL AND ${bookings.reference} IS NULL`)).returning();
+ if(!updated)throw new AppError("EXTRAS_CHANGED",409);
+ await event(updated);return {...paymentView(updated),changed:!!corrected}
 }
 export async function reopenExtras(id:string,owner:string,revision:string,emailHash?:string){
  ensureSettlement();const b=await ownedBooking(id,owner,emailHash);
  if(b.status==="EXTRAS_PENDING")return extrasView(b);
- if(!b.transactionId||revision!==hash("payment:"+b.transactionId)||b.kind!=="flights"||b.status!=="PAYMENT_PENDING"||b.paymentStatus!=="READY"||!b.expiresAt||b.expiresAt.getTime()<=Date.now())throw new AppError("BOOKING_IN_PROGRESS",409);
- const [updated]=await db().update(bookings).set({status:"EXTRAS_PENDING",paymentStatus:"NONE",updatedAt:new Date()}).where(and(eq(bookings.id,id),eq(bookings.status,"PAYMENT_PENDING"),eq(bookings.paymentStatus,"READY"),eq(bookings.transactionId,b.transactionId!))).returning();
+ if(!b.transactionId||revision!==paymentRevision(b)||b.kind!=="flights"||b.status!=="PAYMENT_PENDING"||b.paymentStatus!=="READY"||!b.expiresAt||b.expiresAt.getTime()<=Date.now())throw new AppError("BOOKING_IN_PROGRESS",409);
+ const [updated]=await db().update(bookings).set({status:"EXTRAS_PENDING",paymentStatus:"NONE",updatedAt:new Date()}).where(and(eq(bookings.id,id),eq(bookings.status,"PAYMENT_PENDING"),eq(bookings.paymentStatus,"READY"),eq(bookings.transactionId,b.transactionId!),eq(bookings.updatedAt,b.updatedAt))).returning();
  if(!updated)throw new AppError("BOOKING_IN_PROGRESS",409);await event(updated);return extrasView(updated)
+}
+// Only called before any payment credentials have been exposed. The GET must
+// identify the exact same prebook, transaction and secret; Stripe must independently
+// confirm the exact revised cents and remain payable. No new intent/charge is created.
+async function recoverFlightCentPrice(b:Row):Promise<Money|null>{
+ if(b.kind!=="flights"||b.status!=="EXTRAS_PENDING"||b.paymentStatus!=="NONE"||b.currency!=="USD"||!b.prebookId||!b.transactionId||!b.paymentSecret||!b.encryptedDetails||b.providerId||b.reference||b.ticketStatus!=="NOT_ISSUED")return null;
+ try{
+  const c=config(),secret=await unseal<string>(b.paymentSecret),details=await unseal<Details>(b.encryptedDetails);
+  const intent=intentId(secret);
+  if(!intent||b.transactionId.startsWith("pi_")&&b.transactionId!==intent)return null;
+  const r=data(await provider("/flights/prebooks/"+encodeURIComponent(b.prebookId)));
+  if(r?.prebookId!==b.prebookId||r.transactionId!==b.transactionId||r.secretKey!==secret)return null;
+  const price=money(r.sellingPriceToUser??r.price,r.currency);
+  if(price.currency!==b.currency||price.amount<=0||Math.abs(price.amount*100-minor(price.amount,price.currency))>1e-7||Math.abs(minor(Number(b.price),b.currency)-minor(price.amount,price.currency))!==1)return null;
+  const key=validPublishableKey(details.paymentPublishableKey,c.sandbox)?details.paymentPublishableKey:validPublishableKey(c.NUITEE_STRIPE_PUBLISHABLE_KEY,c.sandbox)?c.NUITEE_STRIPE_PUBLISHABLE_KEY:r.publishableKey;
+  if(!validPublishableKey(key,c.sandbox)||await inspectPayment(secret,key,price,c.sandbox)!=="retryable")return null;
+  return price;
+ }catch{return null}
 }
 async function readPayment(b:Row):Promise<PaymentCheck>{
  if(!b.paymentSecret||!b.transactionId||!b.prebookId||!b.encryptedDetails)return "unavailable";
@@ -199,7 +225,7 @@ async function readPayment(b:Row):Promise<PaymentCheck>{
 export async function paymentSession(id:string,owner:string,revision?:string,emailHash?:string){
  ensureSettlement();let b=await ownedBooking(id,owner,emailHash);
  if(b.status!=="PAYMENT_PENDING"||!b.paymentSecret||!b.expiresAt||b.expiresAt.getTime()<Date.now())throw new AppError("OFFER_UNAVAILABLE",409);
- if(!b.transactionId||revision!==hash("payment:"+b.transactionId))throw new AppError("BOOKING_IN_PROGRESS",409);
+ if(!b.transactionId||revision!==paymentRevision(b))throw new AppError("BOOKING_IN_PROGRESS",409);
  const check=await readPayment(b);
  if(check==="authorized"||check==="processing"){
   if(b.paymentStatus==="AWAITING_CUSTOMER")return {resumeStatus:true};
@@ -207,11 +233,11 @@ export async function paymentSession(id:string,owner:string,revision?:string,ema
  }
  if(check!=="retryable")throw new AppError("PAYMENT_UNAVAILABLE",409);
  if(b.paymentStatus==="READY"){
-  const [claimed]=await db().update(bookings).set({paymentStatus:"AWAITING_CUSTOMER",updatedAt:new Date()}).where(and(eq(bookings.id,id),eq(bookings.status,"PAYMENT_PENDING"),eq(bookings.paymentStatus,"READY"),eq(bookings.paymentSecret,b.paymentSecret),sql`${bookings.expiresAt}>now()`)).returning();
+  const [claimed]=await db().update(bookings).set({paymentStatus:"AWAITING_CUSTOMER",updatedAt:new Date()}).where(and(eq(bookings.id,id),eq(bookings.status,"PAYMENT_PENDING"),eq(bookings.paymentStatus,"READY"),eq(bookings.paymentSecret,b.paymentSecret),eq(bookings.updatedAt,b.updatedAt),sql`${bookings.expiresAt}>now()`)).returning();
   if(!claimed)throw new AppError("BOOKING_IN_PROGRESS",409);b=claimed;
  }
  b=await ownedBooking(id,owner,emailHash);
- if(b.status!=="PAYMENT_PENDING"||b.paymentStatus!=="AWAITING_CUSTOMER"||!b.paymentSecret||!b.expiresAt||b.expiresAt.getTime()<=Date.now()||revision!==hash("payment:"+b.transactionId))throw new AppError("PAYMENT_UNAVAILABLE",409);
+ if(b.status!=="PAYMENT_PENDING"||b.paymentStatus!=="AWAITING_CUSTOMER"||!b.paymentSecret||!b.expiresAt||b.expiresAt.getTime()<=Date.now()||revision!==paymentRevision(b))throw new AppError("PAYMENT_UNAVAILABLE",409);
  return {secretKey:await unseal<string>(b.paymentSecret),publicKey:config().sandbox?"sandbox":"live"}
 }
 export function normalizeStatus(raw:any,kind:string){

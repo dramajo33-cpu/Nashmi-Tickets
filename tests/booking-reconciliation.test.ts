@@ -11,8 +11,8 @@ vi.mock("@/config/env",()=>({config:()=>({bookingAllowed:true,sandbox:true})}));
 vi.mock("../src/server/providers/nuitee/client",()=>({provider:mock.provider}));
 vi.mock("../src/server/booking/payment-verification",async importOriginal=>({...await importOriginal<typeof import("../src/server/booking/payment-verification")>(),inspectPayment:mock.inspect}));
 vi.mock("../src/server/email/send",()=>({bookingNotification:mock.notify}));
-vi.mock("../src/server/security/session",()=>({hash:(s:string)=>s,unseal:async(value:string)=>value==="secret"?"pi_demo_secret_value":({paymentPublishableKey:"pk_test_examplekey",contact:{email:"delivered@resend.dev",firstName:"Test",lastName:"User"},language:"en",passengers:[],guests:[]}),seal:async()=>"sandbox"}));
-import {finalize,reconcileDueBookings,paymentSession} from "../src/server/booking/service";
+vi.mock("../src/server/security/session",()=>({hash:(s:string)=>s,unseal:async(value:string)=>value==="secret"?"pi_demo_secret_value":({paymentPublishableKey:"pk_test_examplekey",ancillaries:{version:0,options:[],selected:[],passengerTypes:[0]},contact:{email:"delivered@resend.dev",firstName:"Test",lastName:"User"},language:"en",passengers:[],guests:[]}),seal:async()=>"sandbox"}));
+import {finalize,reconcileDueBookings,paymentSession,confirmExtras} from "../src/server/booking/service";
 let client:PGlite;
 beforeAll(async()=>{client=new PGlite();await client.exec(readFileSync("migrations/0001_init.sql","utf8"));await client.exec(readFileSync("migrations/0004_cancellations.sql","utf8"));mock.db=drizzle(client,{schema})},30000);
 afterAll(async()=>client.close());
@@ -130,12 +130,12 @@ it("terminal cancelled intent marks payment failed only with authoritative verif
 
 it("does not re-open the payment SDK if the same intent is already authorized",async()=>{
  const b=await awaiting();
- expect(await paymentSession(b.id,b.owner,"payment:"+b.transactionId)).toEqual({resumeStatus:true});
+ expect(await paymentSession(b.id,b.owner,"payment:"+b.transactionId+":"+b.currency+":"+Math.round(Number(b.price)*100))).toEqual({resumeStatus:true});
  expect(mock.provider).not.toHaveBeenCalled();
 });
 it("refuses to expose payment credentials if the gateway cannot be verified",async()=>{
  const b=await awaiting();mock.inspect.mockResolvedValue("unavailable");
- await expect(paymentSession(b.id,b.owner,"payment:"+b.transactionId)).rejects.toThrow("PAYMENT_UNAVAILABLE");
+ await expect(paymentSession(b.id,b.owner,"payment:"+b.transactionId+":"+b.currency+":"+Math.round(Number(b.price)*100))).rejects.toThrow("PAYMENT_UNAVAILABLE");
  expect(mock.provider).not.toHaveBeenCalled();
 });
 it("a malformed or ambiguous reservation lookup cannot trigger a new booking",async()=>{
@@ -160,4 +160,49 @@ it("cron does not book an abandoned but unpaid checkout",async()=>{
  await reconcileDueBookings();
  expect(mock.provider.mock.calls.every(x=>!x[1])).toBe(true);
  expect(await current(b.id)).toMatchObject({status:"PAYMENT_PENDING",paymentStatus:"AWAITING_CUSTOMER"});
+});
+
+describe("flight final payment cent reconciliation",()=>{
+ async function extrasRow(){
+  const b=await row("EXTRAS_PENDING","NONE",false);
+  await mock.db.update(schema.bookings).set({providerId:null,reference:null,prebookId:"pre-"+b.id,transactionId:"txn-"+b.id,paymentSecret:"secret",price:"282.24",summary:{title:"Aegean",price:{amount:282.24,currency:"USD"}},expiresAt:new Date(Date.now()+300000)}).where(eq(schema.bookings.id,b.id));
+  return current(b.id);
+ }
+ const restored=(b:any,price:number)=>({data:{prebookId:b.prebookId,transactionId:b.transactionId,secretKey:"pi_demo_secret_value",price,currency:"USD"}});
+ it("repairs 282.24 vs 282.23 only with matching prebook and Stripe, before the user pays",async()=>{
+  const b=await extrasRow();
+  mock.provider.mockResolvedValue(restored(b,282.23));
+  mock.inspect.mockImplementation(async(_secret,_key,p)=>p.amount===282.23?"retryable":"mismatch");
+  const result=await confirmExtras(b.id,b.owner,0);
+  expect(result).toMatchObject({changed:true,booking:{price:{amount:282.23,currency:"USD"},summary:{price:{amount:282.23,currency:"USD"}},paymentStatus:"READY"}});
+  expect(result).not.toHaveProperty("secretKey");
+  expect(mock.provider.mock.calls).toEqual([["/flights/prebooks/"+b.prebookId]]);
+  expect(await current(b.id)).toMatchObject({price:"282.230",paymentStatus:"READY",transactionId:b.transactionId});
+  await expect(paymentSession(b.id,b.owner,"payment:"+b.transactionId+":USD:28224")).rejects.toThrow("BOOKING_IN_PROGRESS");
+  expect(await paymentSession(b.id,b.owner,result.booking.paymentRevision)).toMatchObject({secretKey:"pi_demo_secret_value"});
+  expect((await current(b.id)).paymentStatus).toBe("AWAITING_CUSTOMER");
+  expect(mock.provider.mock.calls).toHaveLength(1);
+ });
+ it("accepts an upward cent only when both provider and Stripe agree",async()=>{
+  const b=await extrasRow();mock.provider.mockResolvedValue(restored(b,282.25));
+  mock.inspect.mockImplementation(async(_s,_k,p)=>p.amount===282.25?"retryable":"mismatch");
+  expect(await confirmExtras(b.id,b.owner,0)).toMatchObject({changed:true,booking:{price:{amount:282.25,currency:"USD"}}});
+ });
+ it("leaves an already matching price unchanged",async()=>{
+  const b=await extrasRow();mock.inspect.mockResolvedValue("retryable");
+  expect(await confirmExtras(b.id,b.owner,0)).toMatchObject({changed:false,booking:{price:{amount:282.24,currency:"USD"}}});
+  expect(mock.provider).not.toHaveBeenCalled();
+ });
+ it.each(["wrong-transaction","wrong-secret","wrong-currency","large-change","fractional","stripe-disagrees","already-authorized"])("fails closed: %s",async(mode)=>{
+  const b=await extrasRow(),reply=restored(b,282.23);
+  if(mode==="wrong-transaction")reply.data.transactionId="different";
+  if(mode==="wrong-secret")reply.data.secretKey="pi_other_secret_value";
+  if(mode==="wrong-currency")reply.data.currency="EUR";
+  if(mode==="large-change")reply.data.price=282.20;
+  if(mode==="fractional")reply.data.price=282.234;
+  mock.provider.mockResolvedValue(reply);
+  mock.inspect.mockResolvedValueOnce("mismatch").mockResolvedValue(mode==="stripe-disagrees"?"mismatch":mode==="already-authorized"?"authorized":"retryable");
+  await expect(confirmExtras(b.id,b.owner,0)).rejects.toThrow("PAYMENT_UNAVAILABLE");
+  expect(await current(b.id)).toMatchObject({status:"EXTRAS_PENDING",paymentStatus:"NONE",price:"282.240"});
+ });
 });
