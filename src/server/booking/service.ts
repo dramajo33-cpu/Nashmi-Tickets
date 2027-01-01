@@ -248,9 +248,6 @@ async function applyProviderResult(b:Row,r:any){
  return publicBooking(updated);
 }
 async function notifyBooking(updated:Row,details?:Details){
- if(updated.paymentStatus==="VERIFYING"&&details&&updated.providerId&&updated.reference&&["BOOKING_PENDING","CONFIRMED"].includes(updated.status)){
-  try{await bookingNotification(updated,details,"pending")}catch{/* Never turn a mail failure into another charge. */}
- }
  if(updated.paymentStatus==="CONFIRMED"&&details&&["BOOKING_PENDING","CONFIRMED"].includes(updated.status)&&updated.reference){
   try{await bookingNotification(updated,details,"payment")}catch{/* Email failure must never reverse payment or booking state. */}
   if(updated.status==="CONFIRMED"){try{await bookingNotification(updated,details,"confirmation")}catch{}try{await queueDocuments(updated)}catch{}}
