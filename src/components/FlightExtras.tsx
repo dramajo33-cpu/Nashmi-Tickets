@@ -12,7 +12,7 @@ export type ExtrasPayload={booking:BookingView;extras:ExtrasView;paymentReady:fa
 type Option=ExtrasView["options"][number];
 const signature=(a:Selection[])=>a.map(x=>[x.key,x.passengerIndex,x.quantity].join(":")).sort().join(",");
 const eligible=(o:Option,type:number)=>o.passengerType==="ALL"||o.passengerType===["ADT","CHD","INF"][type];
-export function FlightExtras({initial,initialDraft,onDraftChange,onBusyChange,onUpdated,onContinue}:{initial:ExtrasPayload;initialDraft?:Selection[];onDraftChange?:(s:Selection[])=>void;onBusyChange?:(busy:boolean)=>void;onUpdated:(p:ExtrasPayload)=>void;onContinue:(b:BookingView)=>void}){
+export function FlightExtras({initial,initialDraft,onDraftChange,onBusyChange,onUpdated,onContinue}:{initial:ExtrasPayload;initialDraft?:Selection[];onDraftChange?:(s:Selection[])=>void;onBusyChange?:(busy:boolean)=>void;onUpdated:(p:ExtrasPayload)=>void;onContinue:(b:BookingView,priceChanged?:boolean)=>void}){
  const {t,format,lang}=usePreferences(),[current,setCurrent]=useState(initial),[draft,setDraft]=useState(initialDraft??initial.extras.selected),[error,setError]=useState(""),[busy,setBusy]=useState(false),[blocked,setBlocked]=useState(false);
  const [activeSegments,setActiveSegments]=useState<Record<number,string>>({});
  const lock=useRef(false),state=current.extras,dirty=signature(draft)!==signature(state.selected),expired=!!state.expiresAt&&Date.now()>=state.expiresAt,disabled=busy||blocked||expired;
@@ -29,7 +29,7 @@ export function FlightExtras({initial,initialDraft,onDraftChange,onBusyChange,on
  function occupied(option:Option,index:number){return draft.some(s=>{const o=state.options.find(x=>x.key===s.key);return s.passengerIndex!==index&&o?.category==="seat"&&o.segmentKey===option.segmentKey&&o.seatNumber===option.seatNumber})}
  async function execute(confirm:boolean){
   if(lock.current||blocked||(confirm&&dirty))return;lock.current=true;setBusy(true);onBusyChange?.(true);setError("");
-  try{const r=await api(confirm?"flight-extras-confirm":"flight-extras-update",{bookingId:current.booking.id,version:state.version,...(!confirm?{selected:draft}:{})});if(confirm)onContinue(r.booking);else{setCurrent(r);saveDraft(r.extras.selected);onUpdated(r)}}catch(e){const code=(e as Error).message;setError(code);if(["EXTRAS_UNCERTAIN","EXTRAS_CHANGED","OFFER_UNAVAILABLE"].includes(code))setBlocked(true)}finally{setBusy(false);onBusyChange?.(false);lock.current=false}
+  try{const r=await api(confirm?"flight-extras-confirm":"flight-extras-update",{bookingId:current.booking.id,version:state.version,...(!confirm?{selected:draft}:{})});if(confirm)onContinue(r.booking,!!r.changed);else{setCurrent(r);saveDraft(r.extras.selected);onUpdated(r)}}catch(e){const code=(e as Error).message;setError(code);if(["EXTRAS_UNCERTAIN","EXTRAS_CHANGED","OFFER_UNAVAILABLE"].includes(code))setBlocked(true)}finally{setBusy(false);onBusyChange?.(false);lock.current=false}
  }
  const available=state.options.filter(o=>state.passengerTypes.some(type=>eligible(o,type))),seats=available.filter(o=>o.category==="seat"),bags=available.filter(o=>o.category!=="seat");
  const segments=current.booking.summary.segments??[];
